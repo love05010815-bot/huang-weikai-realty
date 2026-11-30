@@ -18,6 +18,9 @@
  * 回過的內容也寫進 line_bot_message，收件匣才看得到「系統回了什麼」。
  */
 import { VIEWING_STATUS } from "@/config/match";
+import { OWNER } from "@/config/owner";
+import { getEstimateRequestByCode, linkEstimateRequest } from "@/lib/estimate-request";
+import { REQUEST_CODE_RE, houseLine, requestConfirmReply, snapshotLine } from "@/lib/estimate-request-text";
 import { saveMessage } from "@/lib/line-bot/store";
 import { getAgentLineIds, isAgent } from "./agents";
 import { agentCardMessage, pushMessages, replyMessages, text, viewingConfirmFlex, welcomeFlex } from "./line";
@@ -87,6 +90,13 @@ export async function handleMatchTextMessage(params: Ctx): Promise<boolean> {
   const code = message.match(CODE_RE)?.[0]?.toUpperCase();
   if (code) {
     await linkViewing(code, params);
+    return true;
+  }
+
+  // 屋主從 /estimate「請瑋凱本人看一次」導過來送的「行情諮詢 EV-XXXXXX」（2026-11-30）
+  const evCode = message.match(REQUEST_CODE_RE)?.[0]?.toUpperCase();
+  if (evCode) {
+    await linkEstimate(evCode, params);
     return true;
   }
 
@@ -186,6 +196,31 @@ async function handleAgentMessage(params: Ctx, message: string): Promise<boolean
   const card = message.match(AGENT_CARD_RE);
   if (card) {
     await replyCard(params, (card[2] ?? "").trim(), true);
+    return true;
+  }
+
+  // 他自己貼屋主的行情諮詢編號（或自己試這條流程）→ 回那筆的內容，**不會**把他綁成屋主
+  const evCode = message.match(REQUEST_CODE_RE)?.[0]?.toUpperCase();
+  if (evCode) {
+    const req = await getEstimateRequestByCode(evCode);
+    await agentReply(
+      params,
+      req
+        ? [
+            `${req.code}｜屋主行情諮詢`,
+            `房子：${houseLine(req.input)}`,
+            `社區／路段：${req.contact.place || "（沒填）"}`,
+            `站上試算：${snapshotLine(req.snapshot)}`,
+            `稱呼：${req.contact.name}｜${req.contact.phone || "沒留電話"}`,
+            req.contact.note ? `補充：${req.contact.note}` : null,
+            `LINE：${req.lineUserId ? (req.lineName ?? "已綁定") : "（屋主還沒到官方 LINE 送出編號）"}`,
+            "",
+            "（你在專員名單裡，所以這支 LINE 送編號不會被綁成屋主；要試屋主那一面請用別支 LINE。）",
+          ]
+            .filter((l): l is string => l !== null)
+            .join("\n")
+        : `找不到行情諮詢編號 ${evCode}。`,
+    );
     return true;
   }
 
@@ -344,6 +379,34 @@ async function linkViewing(code: string, { userId, replyToken, displayName }: { 
     const who = displayName ? `${displayName}（${viewing.name}）` : viewing.name;
     for (const uid of await getAgentLineIds()) {
       await pushMessages(uid, [text(`✅ ${code} 買方已綁定 LINE：${who}\n${what}｜${viewing.preferredAt || "時間待安排"}`)]);
+    }
+  }
+}
+
+/**
+ * 屋主送出「行情諮詢 EV-XXXXXX」→ 記下是哪一支 LINE、回確認（reply，不計費）、通知瑋凱可以去聊天室找他。
+ * 建立當下已經完整通知過一次（/api/estimate/request），這裡只補「他綁好 LINE 了」。
+ */
+async function linkEstimate(code: string, { userId, replyToken, displayName }: Ctx): Promise<void> {
+  const req = await getEstimateRequestByCode(code);
+  if (!req) {
+    const msg = `找不到行情諮詢編號 ${code}，請確認後再試一次，或直接在這裡留言告訴我們房子的狀況。`;
+    await replyMessages(replyToken, [text(msg)]);
+    await saveMessage(userId, "assistant", msg, "bot");
+    return;
+  }
+
+  const { firstLink } = await linkEstimateRequest(req, userId, displayName);
+  const msg = requestConfirmReply(req, OWNER.alias);
+  await replyMessages(replyToken, [text(msg)]);
+  await saveMessage(userId, "assistant", `［系統］行情諮詢確認 ${code}（${houseLine(req.input)}）`, "bot");
+
+  if (firstLink) {
+    const who = displayName ? `${displayName}（${req.contact.name}）` : req.contact.name;
+    for (const uid of await getAgentLineIds()) {
+      await pushMessages(uid, [
+        text(`✅ ${code} 屋主已加官方 LINE：${who}\n${houseLine(req.input)}${req.contact.place ? `｜${req.contact.place}` : ""}\n到官方帳號聊天室找這個名字就能直接回他。`),
+      ]);
     }
   }
 }

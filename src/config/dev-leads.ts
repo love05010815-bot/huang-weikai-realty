@@ -62,6 +62,8 @@ export const LEAD_SOURCES = [
   "路過現場",
   "屋主自售看板",
   "親友介紹",
+  // 屋主在 /estimate 按「請瑋凱看一次」自動建的卡（lib/estimate-request.ts 的 LEAD_SOURCE_ESTIMATE）
+  "官網試算",
   "其他",
 ] as const;
 

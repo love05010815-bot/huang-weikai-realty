@@ -41,6 +41,7 @@ import tax from "../tax/tax.module.css";
 import lvr from "../lvr/lvr.module.css";
 import css from "./estimate.module.css";
 import EstimateForm from "./EstimateForm";
+import AskAgent from "./AskAgent";
 
 const TITLE = `沙鹿、梧棲、清水、龍井房價行情試算｜填坪數屋齡看成交區間｜台中海線房仲${OWNER.name}`;
 const DESCRIPTION =
@@ -245,13 +246,8 @@ function ResultView({ result }: { result: EstimateResult }) {
               ? `，${input.district}近 ${POOL_MONTHS / 12} 年的${label.type}成交就只有這幾筆。`
               : `；${input.district}近 ${POOL_MONTHS / 12} 年的${label.type}成交共 ${result.poolSize} 筆，其餘的坪數跟您的差太多。`}
         </p>
-        <p>
-          可以換個型態或行政區再試，或直接
-          <Link href="/card/booking" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}>
-            預約我幫您看
-          </Link>
-          {" "}—— 條件特殊的房子，用人工找同社區、同路段的成交才準。
-        </p>
+        <p>可以換個型態或行政區再試。條件特殊的房子，用人工找同社區、同路段的成交才準 ——</p>
+        <AskBox input={input} houseText={yourHouse} />
         {result.comps.length ? <CompsTable comps={result.comps} district={input.district} type={input.type} title="僅有的這幾筆" /> : null}
       </div>
     );
@@ -333,6 +329,9 @@ function ResultView({ result }: { result: EstimateResult }) {
           ) : null}
         </div>
 
+        {/* 2026-11-30：請瑋凱本人看一次。放成交表上面 —— 表可能五十幾列，放最底下屋主滑不到 */}
+        <AskBox input={input} houseText={yourHouse} />
+
         <CompsTable
           comps={result.comps}
           district={input.district}
@@ -342,9 +341,9 @@ function ResultView({ result }: { result: EstimateResult }) {
 
         <div className={tax.cta}>
           <p className={tax.ctaText}>想知道您這間在同社區、同路段實際可以談到哪裡？行情區間只是起點。</p>
-          <Link href="/card/booking" className={`${styles.btn} ${styles.btnPrimary}`}>
-            線上預約，我幫您看
-          </Link>
+          <a href="#ask" className={`${styles.btn} ${styles.btnPrimary}`}>
+            請{OWNER.alias}本人看一次 ↑
+          </a>
         </div>
 
         <p className={tax.inlineNote}>
@@ -353,6 +352,24 @@ function ResultView({ result }: { result: EstimateResult }) {
           資料為內政部實價登錄成屋成交，不構成估價或價格建議。
         </p>
       </div>
+    </div>
+  );
+}
+
+/** 「請瑋凱本人看一次」：有數字、樣本不足兩條路共用（#ask 是結果最底下那顆按鈕的錨點） */
+function AskBox({ input, houseText }: { input: EstimateResult["input"]; houseText: string }) {
+  return (
+    <div id="ask" className={css.askAnchor}>
+      <AskAgent
+        district={input.district}
+        type={input.type}
+        ping={input.ping}
+        age={input.age}
+        houseText={houseText}
+        alias={OWNER.alias}
+        phone={OWNER.phone}
+        phoneRaw={OWNER.phoneRaw}
+      />
     </div>
   );
 }
