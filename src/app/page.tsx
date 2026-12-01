@@ -13,6 +13,7 @@ import { TOOLS } from "@/config/tools";
 import { getPublicListings, sortByPrice } from "@/lib/listings";
 import { getPublicVideos, CATEGORY_META } from "@/lib/videos";
 import { getDistrictStats, latestSuccessfulSync } from "@/lib/lvr";
+import { getTrackRecord } from "@/lib/track-record";
 import { periodTextForDisplay } from "@/lib/lvr-parse";
 // 影片卡片的播放鈕與分類標籤跟 /videos 共用同一份樣式
 import vid from "./videos/videos.module.css";
@@ -23,6 +24,7 @@ import SiteNav from "@/app/_ui/SiteNav";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SectionWave from "@/app/_ui/SectionWave";
 import HomePopups from "@/app/_ui/HomePopups";
+import { TrackRecordStrip } from "@/app/_ui/TrackRecord";
 // 卡片樣式與卡片本體跟 /listings 共用同一份，改一處兩邊都會變
 import lst from "./listings/listings.module.css";
 import FeaturedTitle from "./listings/FeaturedTitle";
@@ -191,6 +193,8 @@ export default async function HomePage() {
   // 首頁「海線最新實價登錄」那一區的數字。同步還沒跑過（null）或讀不到（回空統計）就只畫標題與按鈕。
   const lvrStats = lvrSync ? await getDistrictStats(lvrSync.batch) : null;
   const lvrFresh = lvrStats ? lvrStats.districts.reduce((s, d) => s + d.fresh, 0) : 0;
+  // 實績數字（hero 最底下那一排）。讀不到回 null，那一排少兩格件數、不畫 0。循序查：連線池只有 3 條。
+  const trackRecord = await getTrackRecord();
   /**
    * 2026-09-25 系統擁有者拍板：首頁精選好案前 HOME_FEATURED_COUNT 筆改成價格由低到高，
    * 推翻 9/18「首頁維持後台手動排序、不被最便宜的牽著走」那條——他確認要真的推翻，
@@ -388,6 +392,9 @@ export default async function HomePage() {
               <span className={styles.heroPhotoTag}>千萬經紀人・{OWNER.name}</span>
             </div>
           </div>
+          {/* 實績數字：年資／累計成交／千萬經紀人／單年最高。2026-12-01 系統擁有者：比對全台房仲個人站後的第一項
+              ——全站原本只有「連續三年千萬經紀人」一句。件數從後台成交紀錄算，每格都印起訖年月（_ui/TrackRecord.tsx）。 */}
+          <TrackRecordStrip record={trackRecord} />
         </section>
 
         {/* ---------------- 海線最新實價登錄（獨立區塊） ----------------

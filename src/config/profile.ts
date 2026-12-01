@@ -34,3 +34,9 @@ export const AREAS = [
 
 /** 獲獎年度（民國年）。多一年就加一個，畫面會自動多一張卡 */
 export const YEARS = ["112", "113", "114"] as const;
+
+/**
+ * 入行年資。首頁「實績數字」那一排的第一格用；他的自述寫的是「十五年」
+ * （上面 INTRO_LINES 第三句、首頁 hero 自述），**這裡跟那兩處要一起改**。
+ */
+export const CAREER_YEARS = 15;

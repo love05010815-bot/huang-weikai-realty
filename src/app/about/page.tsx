@@ -16,6 +16,8 @@ import styles from "../home.module.css";
 import SiteNav from "@/app/_ui/SiteNav";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SiteFooter from "@/app/_ui/SiteFooter";
+import { TrackRecordYears } from "@/app/_ui/TrackRecord";
+import { getTrackRecord } from "@/lib/track-record";
 
 const TITLE = `關於瑋凱｜台中海線房仲${OWNER.name}｜十五年不動產經驗`;
 const DESCRIPTION = `${OWNER.name}，${OWNER.company}梧棲新市鎮旗艦店副店長。二十歲入行、十五年不動產經驗，連續三年年度千萬經紀人。深耕台中海線沙鹿、梧棲、清水、龍井，陪您把買房賣房的每個決定都做對。`;
@@ -52,7 +54,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default function AboutPage() {
+/** 歷年成交件數讀資料庫：一小時重生一次（後台補登成交後最慢一小時跟上） */
+export const revalidate = 3600;
+
+export default async function AboutPage() {
+  const trackRecord = await getTrackRecord();
   return (
     <div className={styles.page}>
       {/* 麵包屑結構化資料（只給 Google 看，畫面不變）—— 2026-10-19 第一包 */}
@@ -171,6 +177,8 @@ export default function AboutPage() {
                 </div>
               ))}
             </div>
+            {/* 歷年成交件數（2026-12-01）。讀不到資料就整塊不出現。 */}
+            <TrackRecordYears record={trackRecord} />
           </div>
 
           {/* 看完關於我，下一步就是約時間 —— 不要讓這頁變成死路 */}
