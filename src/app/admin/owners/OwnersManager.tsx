@@ -171,12 +171,14 @@ function RocDateInput({
   );
 }
 
-type Filter = "all" | "listing" | "contract" | "sold" | "rented" | "delisted" | "stale" | "birthday";
+type Filter = "all" | "listing" | "contract" | "expired" | "sold" | "rented" | "delisted" | "stale" | "birthday";
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "listing", label: "委託中" },
   { key: "contract", label: `合約 ${CONTRACT_SOON_DAYS} 天內到期` },
+  // 2026-12-01 他要的：合約已過期。委託中但迄日已過、或狀態本來就是「委託到期」；已下架／成交的不算
+  { key: "expired", label: "合約已過期" },
   { key: "sold", label: "已售出" },
   { key: "rented", label: "已出租" },
   // 2026-10-28 他要的：已下架的也要能一鍵篩出來
@@ -392,6 +394,8 @@ export default function OwnersManager({
     let list = owners;
     if (filter === "listing") list = list.filter((o) => o.properties.some((p) => p.status === "listing"));
     else if (filter === "contract") list = list.filter((o) => o.properties.some((p) => p.contractEnd && p.contractEnd <= contractSoonBy));
+    else if (filter === "expired")
+      list = list.filter((o) => o.properties.some((p) => p.status === "expired" || (p.status === "listing" && !!p.contractEnd && p.contractEnd < today)));
     else if (filter === "sold") list = list.filter((o) => o.properties.some((p) => p.status === "sold"));
     else if (filter === "rented") list = list.filter((o) => o.properties.some((p) => p.status === "rented"));
     else if (filter === "delisted") list = list.filter((o) => o.properties.some((p) => p.status === "delisted"));
@@ -425,7 +429,7 @@ export default function OwnersManager({
       });
     }
     return list;
-  }, [owners, filter, query, staleBefore, thisMonth, contractSoonBy, dateField, dateFrom, dateTo]);
+  }, [owners, filter, query, staleBefore, thisMonth, contractSoonBy, today, dateField, dateFrom, dateTo]);
 
   // ---------------------------------------------------------------- 共用
 
