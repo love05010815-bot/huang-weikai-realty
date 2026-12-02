@@ -77,7 +77,7 @@ export function TrackRecordStrip({ record }: { record: TrackRecord | null }) {
     <div className={styles.trackStrip} aria-label="實績數字">
       <Skyline className={styles.trackSkyline} />
       <div className={styles.trackHead}>
-        <span className={styles.trackKicker}>✦ 用數字說話</span>
+        {/* 2026-12-02 系統擁有者：「移除用數字說話」——原本標語前面有一顆蜜桃色小標籤，拿掉，只留這一句。 */}
         <p className={styles.trackHeadline}>每一個數字，都是一個家的託付</p>
       </div>
       <ul className={styles.trackGrid}>
