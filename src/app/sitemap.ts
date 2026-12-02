@@ -28,6 +28,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: SITE_URL, lastModified, changeFrequency: "monthly", priority: 1 },
     { url: SITE_URL + "/card/booking", lastModified, changeFrequency: "monthly", priority: 0.9 },
     { url: SITE_URL + "/about", lastModified, changeFrequency: "monthly", priority: 0.8 },
+    // 2026-12-02 成交實績（成交過的社區＋逐筆明細，去識別化）。屋主會搜「○○社區 房仲」
+    { url: SITE_URL + "/deals", lastModified, changeFrequency: "weekly", priority: 0.8 },
     // 2026-09-29 買房流程與費用。「買房流程」「過戶流程」是買方族群常搜的字
     { url: SITE_URL + "/buy", lastModified, changeFrequency: "monthly", priority: 0.8 },
     // 2026-09-29 賣房流程與費用。「賣房要繳什麼稅」「土地增值稅」是賣方族群常搜的字

@@ -13,8 +13,9 @@
  *   顏色都是站上既有的（頁尾深藍綠 --footer／--contact、蜜桃 --accent），不引進新色。
  */
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { CAREER_YEARS, YEARS } from "@/config/profile";
-import { trackPeriodText, trackTiles, trackYearNote, type TrackRecord, type TrackTileKey } from "@/lib/track-record-text";
+import { trackPeriodText, trackTiles, trackYearNote, type TrackRecord, type TrackTile, type TrackTileKey } from "@/lib/track-record-text";
 import CountUp from "./CountUp";
 import styles from "../home.module.css";
 
@@ -52,9 +53,24 @@ const ICONS: Record<TrackTileKey, ReactNode> = {
       <path d="M15 7h4v4" />
     </>
   ),
+  // 成交過的社區：兩棟樓
+  community: (
+    <>
+      <path d="M4 20.5V7.5l7-3v16" />
+      <path d="M11 10.5h9v10" />
+      <path d="M2.5 20.5h19M7 9.5v.01M7 13v.01M7 16.5v.01M14.5 13.5v.01M17 13.5v.01M14.5 17v.01M17 17v.01" />
+    </>
+  ),
+  // 逐筆明細：清單
+  detail: (
+    <>
+      <rect x="4.5" y="3.5" width="15" height="17" rx="2.5" />
+      <path d="M8 8.5h8M8 12h8M8 15.5h5" />
+    </>
+  ),
 };
 
-function Icon({ name }: { name: TrackTileKey }) {
+export function Icon({ name }: { name: TrackTileKey }) {
   return (
     <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {ICONS[name]}
@@ -71,14 +87,29 @@ function Skyline({ className }: { className: string }) {
   );
 }
 
-export function TrackRecordStrip({ record }: { record: TrackRecord | null }) {
-  const tiles = trackTiles(record, CAREER_YEARS, YEARS);
+/**
+ * 深藍綠底的那一整塊數字（首頁 hero 底下、/deals 最上面共用）。
+ * moreHref 有給就在最底下放一顆「看成交實績」的入口。
+ */
+export function StatStrip({
+  tiles,
+  headline,
+  label,
+  moreHref,
+  moreText,
+}: {
+  tiles: readonly TrackTile[];
+  headline: string;
+  label: string;
+  moreHref?: string;
+  moreText?: string;
+}) {
   return (
-    <div className={styles.trackStrip} aria-label="實績數字">
+    <div className={styles.trackStrip} aria-label={label}>
       <Skyline className={styles.trackSkyline} />
       <div className={styles.trackHead}>
         {/* 2026-12-02 系統擁有者：「移除用數字說話」——原本標語前面有一顆蜜桃色小標籤，拿掉，只留這一句。 */}
-        <p className={styles.trackHeadline}>每一個數字，都是一個家的託付</p>
+        <p className={styles.trackHeadline}>{headline}</p>
       </div>
       <ul className={styles.trackGrid}>
         {tiles.map((t) => (
@@ -95,7 +126,27 @@ export function TrackRecordStrip({ record }: { record: TrackRecord | null }) {
           </li>
         ))}
       </ul>
+      {moreHref ? (
+        <div className={styles.trackMore}>
+          <Link href={moreHref} className={styles.trackMoreLink}>
+            {moreText} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+export function TrackRecordStrip({ record }: { record: TrackRecord | null }) {
+  return (
+    <StatStrip
+      tiles={trackTiles(record, CAREER_YEARS, YEARS)}
+      headline="每一個數字，都是一個家的託付"
+      label="實績數字"
+      // 成交明細讀不到（record 是 null）就不放入口，免得點進去是空的
+      moreHref={record ? "/deals" : undefined}
+      moreText="看我成交過哪些社區"
+    />
   );
 }
 
@@ -140,7 +191,13 @@ export function TrackRecordYears({ record }: { record: TrackRecord | null }) {
           );
         })}
       </ul>
-      <p className={styles.trackYearsNote}>件數是我本人經手成交的案件數，每成交一件記一筆；只列件數，不列客戶與金額。</p>
+      <p className={styles.trackYearsNote}>
+        件數是我本人經手成交的案件數，每成交一件記一筆；只列件數，不列客戶與金額。
+        <br />
+        <Link href="/deals" className={styles.trackYearsLink}>
+          看我成交過哪些社區 →
+        </Link>
+      </p>
     </div>
   );
 }

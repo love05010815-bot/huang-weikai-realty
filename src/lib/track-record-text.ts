@@ -121,7 +121,7 @@ export function trackYearNote(y: TrackYear): string {
   return "";
 }
 
-export type TrackTileKey = "career" | "total" | "award" | "best";
+export type TrackTileKey = "career" | "total" | "award" | "best" | "community" | "detail";
 
 /** value 是數字本身（畫面做跳數字動畫要用），key 決定那一格的圖示 */
 export type TrackTile = { key: TrackTileKey; value: number; unit: string; label: string; note: string };

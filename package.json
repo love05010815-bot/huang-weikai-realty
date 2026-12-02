@@ -41,6 +41,7 @@
     "check:pricing": "node --experimental-strip-types scripts/check-pricing.mjs",
     "build:lvr-geo": "node --experimental-strip-types --env-file=.env.local scripts/build-lvr-geo.mjs",
     "check:estimate-request": "node --experimental-strip-types scripts/check-estimate-request.mjs",
+    "check:public-deals": "node --experimental-strip-types scripts/check-public-deals.mjs",
     "check:track-record": "node --experimental-strip-types scripts/check-track-record.mjs",
     "check:area": "node --experimental-strip-types scripts/check-area-units.mjs",
     "build:garbage": "node --experimental-strip-types scripts/build-garbage.mjs",
