@@ -51,9 +51,10 @@ console.log("C. 文字");
 eq("期間", T.trackPeriodText(r), "民國 109 年 10 月～115 年 9 月");
 eq("年份小註", r.years.map(T.trackYearNote), ["10 月起", "", "", "至 9 月"]);
 const tiles = T.trackTiles(r, 15, ["112", "113", "114"]);
-eq("四格的順序", tiles.map((t) => t.label), ["不動產經驗", "累計成交", "連續年度千萬經紀人", "單年最高成交"]);
+eq("四格的順序", tiles.map((t) => t.label), ["不動產經驗", "累計成交", "連續千萬經紀人", "單年最高成交"]);
 ok(tiles.every((t) => t.note.length > 0), "每一格都有口徑");
-eq("讀不到資料庫只剩兩格", T.trackTiles(null, 15, ["112", "113", "114"]).map((t) => t.label), ["不動產經驗", "連續年度千萬經紀人"]);
+eq("數字是數字（跳數字動畫要用）", tiles.map((t) => t.value), [15, 24, 3, 9]);
+eq("讀不到資料庫只剩兩格", T.trackTiles(null, 15, ["112", "113", "114"]).map((t) => t.label), ["不動產經驗", "連續千萬經紀人"]);
 const all = JSON.stringify(tiles);
 ok(!/第一|最強|唯一|No\.?1/i.test(all), "沒有絕對用語");
 

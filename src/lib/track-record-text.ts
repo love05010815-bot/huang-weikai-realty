@@ -121,18 +121,21 @@ export function trackYearNote(y: TrackYear): string {
   return "";
 }
 
-export type TrackTile = { num: string; unit: string; label: string; note: string };
+export type TrackTileKey = "career" | "total" | "award" | "best";
+
+/** value 是數字本身（畫面做跳數字動畫要用），key 決定那一格的圖示 */
+export type TrackTile = { key: TrackTileKey; value: number; unit: string; label: string; note: string };
 
 /**
  * 首頁那一排數字。年資與獲獎年度是他自己寫在文案裡的（config/profile.ts），不靠資料庫；
  * 件數那兩格要資料庫讀得到才出現 —— 讀不到就少兩格，不畫 0、也不拿舊數字充數。
  */
 export function trackTiles(r: TrackRecord | null, careerYears: number, awardYears: readonly string[]): TrackTile[] {
-  const tiles: TrackTile[] = [{ num: String(careerYears), unit: "年", label: "不動產經驗", note: "二十歲入行，至今只做這一行" }];
-  if (r) tiles.push({ num: r.total.toLocaleString("en-US"), unit: "件", label: "累計成交", note: trackPeriodText(r) });
+  const tiles: TrackTile[] = [{ key: "career", value: careerYears, unit: "年", label: "不動產經驗", note: "二十歲入行，至今只做這一行" }];
+  if (r) tiles.push({ key: "total", value: r.total, unit: "件", label: "累計成交", note: trackPeriodText(r) });
   if (awardYears.length) {
-    tiles.push({ num: String(awardYears.length), unit: "年", label: "連續年度千萬經紀人", note: `民國 ${awardYears.join("・")} 年` });
+    tiles.push({ key: "award", value: awardYears.length, unit: "年", label: "連續千萬經紀人", note: `民國 ${awardYears.join("・")} 年` });
   }
-  if (r?.best) tiles.push({ num: String(r.best.count), unit: "件", label: "單年最高成交", note: `民國 ${r.best.roc} 年` });
+  if (r?.best) tiles.push({ key: "best", value: r.best.count, unit: "件", label: "單年最高成交", note: `民國 ${r.best.roc} 年` });
   return tiles;
 }
