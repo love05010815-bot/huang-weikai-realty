@@ -38,6 +38,8 @@
     "check:seller-net": "node --experimental-strip-types scripts/check-seller-net.mjs",
     "check:lvr": "node --experimental-strip-types scripts/check-lvr.mjs",
     "check:estimate": "node --experimental-strip-types scripts/check-lvr-estimate.mjs",
+    "check:pricing": "node --experimental-strip-types scripts/check-pricing.mjs",
+    "build:lvr-geo": "node --experimental-strip-types --env-file=.env.local scripts/build-lvr-geo.mjs",
     "check:estimate-request": "node --experimental-strip-types scripts/check-estimate-request.mjs",
     "check:track-record": "node --experimental-strip-types scripts/check-track-record.mjs",
     "check:area": "node --experimental-strip-types scripts/check-area-units.mjs",

@@ -51,6 +51,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       // 接過的房子、屋主的聯絡資料統整在一處，手機也查得到。屋主一筆、底下掛房子與聯絡紀錄。表 owner_client / owner_property / owner_contact_log。
       { href: "/admin/owners", label: "屋主建檔", icon: "users" },
+      // 打地址／社區名 → 周邊 300 公尺同類型實價登錄 → 開價數字與屋主實拿。手機桌面捷徑就是這一頁。表 lvr_deal＋lvr_geo（座標）。
+      { href: "/admin/pricing", label: "開價速算", icon: "money" },
       // 貼上 591 同社區在賣的物件，產出可以傳給屋主的競品分析。純前端、不進資料庫。
       { href: "/admin/compare", label: "競品分析", icon: "radar" },
     ],
