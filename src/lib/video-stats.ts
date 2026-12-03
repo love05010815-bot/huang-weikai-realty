@@ -11,22 +11,15 @@
  *   ・不存資料庫，但整包結果放 Next Data Cache 30 分鐘（見 loadVideoStats）——
  *     2026-11-19 實測光 Facebook 244 支影片就要 8.5 秒，每次進頁面都重抓太慢。
  *
- * TikTok 還沒接（見 TIKTOK_NOTE）。五個平台的列都會出現在畫面上，沒接的講清楚為什麼。
+ * TikTok 2026-12-03 接上（lib/tiktok.ts）：沒設金鑰／沒授權時它自己回 notice 講下一步，不算錯誤。
+ * 五個平台的列都會出現在畫面上，沒接的講清楚為什麼。
  */
 import { unstable_cache } from "next/cache";
 import { fetchFacebookVideoStats, fetchInstagramVideoStats } from "@/lib/meta";
 import { fetchThreadsVideoStats } from "@/lib/threads";
+import { fetchTiktokVideoStats } from "@/lib/tiktok";
 import { fetchYoutubeVideoStats } from "@/lib/youtube";
 import type { PlatformVideoFetch, VideoPlatform, VideoStat } from "@/lib/video-stats-types";
-
-/**
- * TikTok 為什麼還沒有數字。
- * 官方只有一條路：到 developers.tiktok.com 註冊開發者、建一個 App、用 Login Kit 授權自己的帳號，
- * 才能用 Display API 讀自己影片的 view_count。網頁不准自動抓（robots.txt 對 AI 是 Disallow，
- * 見 learning_short_video_source_limits），oEmbed 也不給觀看數。
- */
-export const TIKTOK_NOTE =
-  "TikTok 還沒接。它只開放一條官方路：到 developers.tiktok.com 用你的 TikTok 帳號註冊開發者、建一個 App，授權後才讀得到自己影片的觀看數。這一步要你本人的帳號去申請，申請好跟我說，我再接上來。";
 
 function empty(platform: VideoPlatform, error: string | null): PlatformVideoFetch {
   return { platform, bound: false, accountName: null, videos: [], error, viewsMissing: null };
@@ -94,7 +87,13 @@ async function fetchAll(): Promise<VideoStatsSnapshot> {
     sources.push(empty("threads", e instanceof Error ? e.message : String(e)));
   }
 
-  sources.push(empty("tiktok", null));
+  // TikTok 也排在後面依序跑（理由同 Threads：連線池只有 3 條）
+  try {
+    sources.push(await fetchTiktokVideoStats());
+  } catch (e) {
+    console.error("[video-stats] tiktok 抓取整個失敗:", e);
+    sources.push(empty("tiktok", e instanceof Error ? e.message : String(e)));
+  }
 
   return { sources, all: sources.flatMap((s) => s.videos), fetchedAt: new Date().toISOString() };
 }

@@ -29,7 +29,7 @@ export const maxDuration = 60;
 export default async function InboxVideosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string; d?: string }>;
+  searchParams: Promise<{ p?: string; d?: string; tiktok?: string; why?: string }>;
 }) {
   if (!process.env.AUTH_GOOGLE_ID || !process.env.AUTH_GOOGLE_SECRET) {
     return <AdminGateNotice kind="no_provider" />;
@@ -43,6 +43,16 @@ export default async function InboxVideosPage({
   const platform = (VIDEO_PLATFORMS as readonly string[]).includes(sp.p || "") ? (sp.p as VideoPlatform) : null;
   const days = sp.d === "30" ? 30 : sp.d === "90" ? 90 : null;
 
+  // 剛從 TikTok 授權頁回來（/api/admin/tiktok/callback 帶 ?tiktok=）：把結果講出來，失敗要印原因
+  const flash =
+    sp.tiktok === "bound"
+      ? { ok: true, text: "TikTok 綁定成功，下面的數字已經含 TikTok。" }
+      : sp.tiktok === "state_invalid"
+        ? { ok: false, text: "TikTok 綁定沒完成：授權逾時或不是從這裡發起的，請再按一次「綁定 TikTok」。" }
+        : sp.tiktok === "fail"
+          ? { ok: false, text: `TikTok 綁定失敗：${sp.why || "TikTok 沒有說原因"}` }
+          : null;
+
   // 畫面在 VideosBoard.tsx（純畫面，吃這包 snapshot）
-  return <VideosBoard snapshot={await loadVideoStats()} platform={platform} days={days} />;
+  return <VideosBoard snapshot={await loadVideoStats()} platform={platform} days={days} flash={flash} />;
 }
