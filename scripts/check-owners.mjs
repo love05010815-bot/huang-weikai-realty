@@ -135,22 +135,17 @@ const T = await import("../src/lib/owners-text.ts");
   ok(T.contractDueLabel("2026-10-12", "2026-10-19") === "剩 7 天", "剩 7 天", T.contractDueLabel("2026-10-12", "2026-10-19"), "剩 7 天");
   ok(T.contractDueLabel("2026-10-12", "2026-10-12") === "今天到期", "今天到期", T.contractDueLabel("2026-10-12", "2026-10-12"), "今天到期");
   ok(T.contractDueLabel("2026-10-12", "2026-10-10") === "已過期 2 天", "已過期", T.contractDueLabel("2026-10-12", "2026-10-10"), "已過期 2 天");
-  const text = T.buildContractReminderText(
-    "2026-10-12",
-    [
-      { ownerId: "owner-甲", ownerName: "測試甲", ownerPhone: "0900-000-001", address: "假區假路 1 號", community: "假社區", contractNo: "A-001", contractStart: "2026-01-01", contractEnd: "2026-10-19" },
-      { ownerId: "owner-乙", ownerName: "測試乙", ownerPhone: null, address: "假區假路 2 號", community: null, contractNo: null, contractStart: null, contractEnd: "2026-10-12" },
-    ],
-    "https://weikaihouse.com/",
-  );
-  ok(text.startsWith("📄 委託合約到期提醒（2 件）"), "訊息標題含件數", text.split("\n")[0], "📄 委託合約到期提醒（2 件）");
-  ok(text.includes("測試甲｜0900-000-001") && text.includes("假社區｜假區假路 1 號"), "第一件：姓名電話社區地址", text.includes("測試甲｜0900-000-001"), true);
-  ok(text.includes("合約 A-001：115/01/01 ～ 115/10/19（剩 7 天）"), "第一件：合約行（民國年）", text.match(/合約 A-001[^\n]*/)?.[0], "115/01/01 ～ 115/10/19");
-  ok(text.includes("合約：？ ～ 115/10/12（今天到期）"), "第二件：沒編號沒起日（民國年）", text.match(/合約：[^\n]*/)?.[0], "？ ～ 115/10/12");
-  // 每一件自己帶連結、指到那位屋主（2026-10-15 他要的：點進去不要還要自己找）
-  ok(text.includes("https://weikaihouse.com/admin/owners?openExternalBrowser=1&owner=owner-%E7%94%B2"), "第一件連結帶那位屋主的 owner id", text.includes("owner=owner-%E7%94%B2"), true);
-  ok(text.includes("https://weikaihouse.com/admin/owners?openExternalBrowser=1&owner=owner-%E4%B9%99"), "第二件連結帶另一位屋主的 owner id", text.includes("owner=owner-%E4%B9%99"), true);
-  ok(!text.endsWith("openExternalBrowser=1"), "結尾不是沒指定對象的共用連結", text.slice(-30), "（帶 owner= 結尾）");
+  const text = T.buildContractReminderText("2026-12-03", [
+    { ownerId: "x", ownerName: "測試甲", ownerPhone: "0900-000-001", address: "假區假路 1 號", community: "假社區", contractNo: "A-001", contractStart: "2026-07-01", contractEnd: "2026-12-31", askingPrice: "1128" },
+    { address: "假區假路 2 號", community: null, contractNo: null, contractStart: null, contractEnd: "2026-12-15", askingPrice: null },
+  ]);
+  ok(text.startsWith("📄 115 年 12 月到期合約（2 件）"), "標題：民國年月＋件數", text.split("\n")[0], "📄 115 年 12 月到期合約（2 件）");
+  ok(text.includes("1. A-001") && text.includes("115/07/01 ～ 115/12/31"), "第一件：合約編號＋起迄（民國）", text.includes("1. A-001"), true);
+  ok(text.includes("假社區｜假區假路 1 號") && text.includes("開價 1128"), "第一件：地址＋開價", text.includes("開價 1128"), true);
+  ok(text.includes("2. （沒填合約編號）") && text.includes("？ ～ 115/12/15") && text.includes("開價 未填"), "第二件：缺的欄位有講", text.includes("開價 未填"), true);
+  ok(!text.includes("測試甲") && !text.includes("0900") && !text.includes("http"), "不含屋主姓名、電話、連結", /測試甲|0900|http/.test(text), false);
+  { const mr = T.monthRange("2026-12-03"); ok(mr.from === "2026-12-01" && mr.to === "2026-12-31" && mr.marker === "M2026-12", "monthRange 12 月", mr, "12-01～12-31"); }
+  { const mr = T.monthRange("2028-02-10"); ok(mr.to === "2028-02-29", "monthRange 閏年 2 月", mr.to, "2028-02-29"); }
   ok(text.length < 5000, "訊息長度在 LINE 上限內", text.length, "<5000");
 }
 

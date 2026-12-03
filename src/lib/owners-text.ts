@@ -58,34 +58,38 @@ export function contractDueLabel(today: string, contractEnd: string): string {
 }
 
 export type ContractReminderItem = {
-  ownerId: string;
-  ownerName: string;
-  ownerPhone: string | null;
   address: string;
   community: string | null;
   contractNo: string | null;
   contractStart: string | null;
   contractEnd: string;
+  askingPrice: string | null;
 };
 
+/** "2026-12-03" → 這個月的頭尾與標記：{ from: "2026-12-01", to: "2026-12-31", marker: "M2026-12" } */
+export function monthRange(day: string): { from: string; to: string; marker: string } {
+  const ym = day.slice(0, 7);
+  const last = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).getUTCDate();
+  return { from: `${ym}-01`, to: `${ym}-${String(last).padStart(2, "0")}`, marker: `M${ym}` };
+}
+
 /**
- * 推給專員的 LINE 文字。幾筆合在一則裡，不要一筆一則——官方帳號每月免費額度只有 200 則。
- * 每一件自己帶一條連結、直接點進「那位屋主」（?owner=id 展開那張卡），
- * 不要一條共用連結丟回整頁列表——他說點進去還要自己找到是哪個物件到期，等於白點。
- * 連結帶 openExternalBrowser=1：他都從 LINE 點，沒這個參數會卡在 LINE 內建瀏覽器的 Google 登入。
+ * 每月 3 號推給專員的 LINE 文字：當月到期的合約條列在一則裡（2026-12-03 他要的）。
+ * **不放屋主姓名、電話、建檔連結**——他指定只要合約編號、日期、地址、開價。
+ * 官方帳號每月免費額度只有 200 則，所以全部合在一則。
  */
-export function buildContractReminderText(today: string, items: ContractReminderItem[], siteUrl: string): string {
-  // 合約日期用民國（2026-10-13 他要的），跟後台畫面一致
+export function buildContractReminderText(today: string, items: ContractReminderItem[]): string {
   const fmt = (d: string | null) => (d ? toRoc(d) : "？");
-  const base = `${siteUrl.replace(/\/$/, "")}/admin/owners?openExternalBrowser=1`;
-  const lines: string[] = [`📄 委託合約到期提醒（${items.length} 件）`, ""];
-  for (const it of items) {
-    lines.push(`▍${it.ownerName}${it.ownerPhone ? `｜${it.ownerPhone}` : ""}`);
-    lines.push(`${it.community ? `${it.community}｜` : ""}${it.address}`);
-    lines.push(`合約${it.contractNo ? ` ${it.contractNo}` : ""}：${fmt(it.contractStart)} ～ ${fmt(it.contractEnd)}（${contractDueLabel(today, it.contractEnd)}）`);
-    lines.push(`查看屋主建檔：${base}&owner=${encodeURIComponent(it.ownerId)}`);
+  const y = Number(today.slice(0, 4)) - 1911;
+  const m = Number(today.slice(5, 7));
+  const lines: string[] = [`📄 ${y} 年 ${m} 月到期合約（${items.length} 件）`, ""];
+  items.forEach((it, i) => {
+    lines.push(`${i + 1}. ${it.contractNo || "（沒填合約編號）"}`);
+    lines.push(`   ${fmt(it.contractStart)} ～ ${fmt(it.contractEnd)}`);
+    lines.push(`   ${it.community ? `${it.community}｜` : ""}${it.address}`);
+    lines.push(`   開價 ${it.askingPrice || "未填"}`);
     lines.push("");
-  }
+  });
   return lines.join("\n").trimEnd();
 }
 

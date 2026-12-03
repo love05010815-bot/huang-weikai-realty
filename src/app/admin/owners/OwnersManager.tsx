@@ -17,6 +17,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CHIP, type ChipTone } from "@/app/admin/_components/cis";
 import { Icon } from "@/app/admin/_ui/icons";
 import {
+  CONTRACT_DIGEST_DAY,
   CONTRACT_REMIND_DAYS,
   CONTRACT_SOON_DAYS,
   CONTRACT_TYPES,
@@ -968,7 +969,7 @@ export default function OwnersManager({
             <label>
               <span>合約迄日</span>
               <RocDateInput value={propDraft.contractEnd} onChange={(iso) => setPropField("contractEnd", iso)} />
-              <small style={{ color: "var(--adm-text-mute)", fontSize: 11.5 }}>到期前 {CONTRACT_REMIND_DAYS} 天會推 LINE 提醒你</small>
+              <small style={{ color: "var(--adm-text-mute)", fontSize: 11.5 }}>到期那個月的 {CONTRACT_DIGEST_DAY} 號會彙整推 LINE 提醒你</small>
             </label>
             <label style={{ gridColumn: "1 / -1" }}>
               <span>備註</span>
