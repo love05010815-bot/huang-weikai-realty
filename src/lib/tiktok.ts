@@ -20,7 +20,7 @@
  *    🔴 **每次 refresh 都會換一把新的 refresh token，舊的立刻失效** —— 一定要把新的存回去，
  *    漏存一次下次就整個要重新綁定。
  *
- * ⚠️ 這支還沒有用真權杖跑成功過（寫的時候他還在填 App 資料）。第一次綁定後看後台 TikTok 那格。
+ * ✅ 2026-12-04 他本人綁定成功，257 支影片有觀看數。換權杖那段（2 小時後第一次 refresh）要再看一次後台有沒有報錯。
  */
 import { getConfig, setConfig } from "@/lib/google-calendar";
 import type { PlatformVideoFetch, VideoStat } from "@/lib/video-stats-types";
