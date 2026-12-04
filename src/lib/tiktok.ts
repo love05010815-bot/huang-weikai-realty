@@ -29,8 +29,9 @@ const AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/";
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
 const API = "https://open.tiktokapis.com/v2";
 
-const CLIENT_KEY = process.env.TIKTOK_CLIENT_KEY || "";
-const CLIENT_SECRET = process.env.TIKTOK_CLIENT_SECRET || "";
+// 2026-12-04：貼進 Vercel 時尾巴多一個空白或換行，TikTok 只會回「Client key or secret is incorrect」，所以一律 trim
+const CLIENT_KEY = (process.env.TIKTOK_CLIENT_KEY || "").trim();
+const CLIENT_SECRET = (process.env.TIKTOK_CLIENT_SECRET || "").trim();
 const BASE_URL = process.env.APPOINTMENT_BASE_URL || "https://example.com";
 
 export const TIKTOK_REDIRECT_URI = `${BASE_URL}/api/admin/tiktok/callback`;
