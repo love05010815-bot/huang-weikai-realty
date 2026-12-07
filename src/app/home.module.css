@@ -2744,6 +2744,121 @@
   }
 }
 
+/* ---------- 實績數字：每個數字一張卡＋光暈邊框（2026-12-07，首頁用；元件 StatCards＋SpotlightList） ----------
+   四格各自一張深藍綠卡片，站在 hero 的淺色底上。--x／--y＝游標相對這張卡的座標、--lit＝游標在不在這一排，
+   都是 SpotlightList 寫進來的。卡片裡的圖示章／數字／標題／口徑沿用上面的 .trackIcon／.trackNum／.trackLabel／.trackNote。
+   ⚠️ 卡片不能 overflow:hidden —— 圖示章有一半浮在上緣外面。光暈兩層自己吃 border-radius 所以不會漏出去。 */
+.trackCardsWrap {
+  max-width: 1080px;
+  margin: 48px auto 0;
+}
+
+.trackCardsHeadline {
+  margin: 0 0 22px;
+  text-align: center;
+  font-size: clamp(17px, 2.2vw, 21px);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.trackCards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 18px;
+}
+
+.trackCard {
+  position: relative;
+  box-sizing: border-box;
+  padding: 42px 14px 22px;
+  margin-top: 26px;
+  text-align: center;
+  color: #fff;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1.4px) 0 0 / 18px 18px,
+    linear-gradient(150deg, var(--footer) 0%, var(--contact) 58%, #2a7468 100%);
+  box-shadow: 0 14px 30px rgba(27, 75, 71, 0.22);
+}
+
+/* 邊框那一圈的光：整塊畫 radial-gradient，再用 mask 挖掉中間只留 1.5px 的框 */
+.trackCard::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: radial-gradient(240px circle at var(--x, 50%) var(--y, 0px), #fde0c9, var(--accent) 35%, transparent 72%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: var(--lit, 0);
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+/* 卡片裡面跟著游標的柔光（很淡） */
+.trackCard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(300px circle at var(--x, 50%) var(--y, 0px), rgba(244, 168, 118, 0.2), transparent 68%);
+  opacity: var(--lit, 0);
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+/* 字要在柔光上面 */
+.trackCard > div {
+  position: relative;
+  z-index: 1;
+}
+
+.trackCard .trackIcon {
+  z-index: 2;
+}
+
+.trackCard:nth-child(even) .trackIcon {
+  transform: rotate(6deg);
+}
+
+.trackCard:hover .trackIcon {
+  transform: rotate(0deg) scale(1.08);
+}
+
+@media (max-width: 860px) {
+  .trackCardsWrap {
+    margin-top: 34px;
+  }
+
+  .trackCards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .trackCard {
+    padding: 38px 8px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trackCard::before,
+  .trackCard::after {
+    transition: none;
+  }
+}
+
 /* 深藍綠那塊最底下的「看我成交過哪些社區 →」（2026-12-02，/deals 上線時加的） */
 .trackMore {
   position: relative;

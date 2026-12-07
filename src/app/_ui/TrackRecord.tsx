@@ -17,6 +17,7 @@ import Link from "next/link";
 import { CAREER_YEARS, YEARS } from "@/config/profile";
 import { trackPeriodText, trackTiles, trackYearNote, type TrackRecord, type TrackTile, type TrackTileKey } from "@/lib/track-record-text";
 import CountUp from "./CountUp";
+import SpotlightList from "./SpotlightList";
 import styles from "../home.module.css";
 
 /** 每格的圖示（線條圖，顏色跟著 currentColor）。裝飾用，語意已經在文字裡。 */
@@ -137,9 +138,60 @@ export function StatStrip({
   );
 }
 
+/**
+ * 每個數字一張獨立的卡片＋光暈邊框（首頁用）。
+ *
+ * 2026-12-07 系統擁有者：「這邊改為每個數字單獨的卡片」並指定「光暈邊框卡片（Spotlight Card）」動態 ——
+ * 原本包住四格的那一整塊深藍綠底拿掉，四格各自成一張深藍綠卡片，直接站在 hero 的淺色底上；
+ * 游標靠近時，蜜桃色的光只照亮游標附近那段邊框，卡片裡面也有一層很淡的光暈跟著走（座標由 SpotlightList 寫入）。
+ * 卡片本身仍是深藍綠底＋細點底紋＋蜜桃圖示章 —— 12-02 他退過「白底四張卡」說單調古板，所以不做成白卡。
+ * /deals 最上面那塊還是 <StatStrip>（整塊的版本），沒有動。
+ */
+export function StatCards({
+  tiles,
+  headline,
+  label,
+  moreHref,
+  moreText,
+}: {
+  tiles: readonly TrackTile[];
+  headline: string;
+  label: string;
+  moreHref?: string;
+  moreText?: string;
+}) {
+  return (
+    <div className={styles.trackCardsWrap} aria-label={label}>
+      <p className={styles.trackCardsHeadline}>{headline}</p>
+      <SpotlightList className={styles.trackCards}>
+        {tiles.map((t) => (
+          <li key={t.key} className={styles.trackCard}>
+            <span className={styles.trackIcon}>
+              <Icon name={t.key} />
+            </span>
+            <div className={styles.trackNum}>
+              <CountUp value={t.value} />
+              <small>{t.unit}</small>
+            </div>
+            <div className={styles.trackLabel}>{t.label}</div>
+            <div className={styles.trackNote}>{t.note}</div>
+          </li>
+        ))}
+      </SpotlightList>
+      {moreHref ? (
+        <div className={styles.trackMore}>
+          <Link href={moreHref} className={styles.trackMoreLink}>
+            {moreText} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function TrackRecordStrip({ record }: { record: TrackRecord | null }) {
   return (
-    <StatStrip
+    <StatCards
       tiles={trackTiles(record, CAREER_YEARS, YEARS)}
       headline="每一個數字，都是一個家的託付"
       label="實績數字"
