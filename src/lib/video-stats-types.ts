@@ -47,6 +47,10 @@ export type PlatformVideoFetch = {
   error: string | null;
   /** 影片抓到了、但觀看數拿不到的原因（通常是少一個權限）。有值時 videos 的 views 都是 null */
   viewsMissing: string | null;
+  /** 不是錯誤、但要讓他知道的事（例：TikTok 金鑰設好了還沒授權）。畫面上跟錯誤印在同一區 */
+  notice?: string;
+  /** 訊息後面要不要接一顆連結（例：「綁定 TikTok →」） */
+  action?: { href: string; label: string };
 };
 
 /**

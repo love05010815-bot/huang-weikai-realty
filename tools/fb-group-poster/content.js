@@ -371,6 +371,7 @@
         }
       }
       if (outcome === "uploadfail" || outcome === "nophoto") {
+        if (await retryPhotosOnce("Facebook 說照片沒傳上去，這則沒發出去")) return;
         log("⛔ 照片沒傳成功，這則沒發出去。這個社團標成失敗，等一下換下一個；之後在後台按「勾選未發佈的」補發。", "fbq-bad");
         await report("failed", (outcome === "nophoto" ? "照片沒傳上去（重試前照片已經被 Facebook 丟掉）" : "照片沒傳上去，Facebook 擋下這則（已重試一次）") + "；" + netSummary(lastUploadT0));
         return await autoSkip("照片沒傳成功");
@@ -550,6 +551,7 @@
       if (missing.length) {
         log("⚠ 商品拍賣表單沒填齊：" + missing.join("；") + "。", "fbq-bad");
         if (job.autoPost) {
+          if (missing.some((m) => /^照片(只看到|沒傳成功)/.test(m)) && (await retryPhotosOnce(missing.find((m) => /^照片/.test(m))))) return;
           await report("failed", "商品拍賣表單沒填齊：" + missing.join("；"));
           await autoSkip("商品拍賣表單沒填齊（" + missing[0] + "）");
           return;
@@ -576,6 +578,34 @@
       log("自動模式：" + reason + "，5 秒後自動跳過換下一個。", "fbq-strong");
       if ((await countdown(5)) === "stop") return onStop();
       return advance("fbq:skip", { message: reason + "，自動跳過" });
+    }
+
+    /**
+     * 照片被 Facebook 退件（錯誤 1366043「沒有上傳新的相片」）：先等 60～90 秒、重新載入這個社團再傳一次，還是被退才跳過。
+     * 2026-12-03 他截圖一段 8 個社團有 7 個被退：HTTP 200、3～8 秒就回錯誤，同一組照片別的社團發得出去＝FB 那段時間在擋上傳，
+     * 過一陣子又會放行。以前直接跳過、事後再補；現在當場等一下重試，同一個社團只重試一次（記在 sessionStorage，重新載入後還在）。
+     * 回傳 true＝已經安排重試（呼叫端直接 return）；false＝這個社團已經重試過了、或不是自動模式，照舊跳過。
+     */
+    async function retryPhotosOnce(why) {
+      if (!job.autoPost) return false;
+      const key = "fbq:upretry:" + (job.startedAt || "") + ":" + job.index;
+      try {
+        if (sessionStorage.getItem(key)) return false;
+        sessionStorage.setItem(key, "1");
+      } catch {
+        return false;
+      }
+      const wait = 60 + Math.floor(Math.random() * 31);
+      log("⚠ " + why + "。Facebook 這陣子在擋上傳，等 " + wait + " 秒後重新載入這個社團再傳一次（只重試一次，還是不行才跳過）。", "fbq-bad");
+      const c = await countdown(wait, "立刻重試", "自動重試");
+      if (c === "stop") {
+        await onStop();
+        return true;
+      }
+      window.postMessage({ source: "fbq-leave" }, location.origin);
+      await sleep(150);
+      location.reload();
+      return true;
     }
 
     controls(false);
@@ -760,8 +790,9 @@
           //    → 自動模式不停了：標成跳過換下一個，紀錄帶探針看到的原因；之後在後台「勾選未發佈的」補發。半自動照舊停著等他補。
           const why = photos ? "照片只進去 " + photos.got + "／" + photos.want + " 張" : "照片沒傳成功";
           const net = String(imgNote || netSummary(lastUploadT0) || "").slice(0, 200);
+          if (await retryPhotosOnce(why)) return;
           log("⚠ " + why + (fillOk ? "" : "、文案也沒完整填進去") + "。自動模式不等你補，這則跳過換下一個；之後在後台按「勾選未發佈的」補發。", "fbq-bad");
-          return await autoSkip(why + (net ? "（" + net + "）" : ""));
+          return await autoSkip(why + "（已等一下重試過一次）" + (net ? "（" + net + "）" : ""));
         }
         log("⚠ 自動發佈先不做：文案沒完整填進去。請你自己核對後按「發佈」。", "fbq-bad");
       }
@@ -981,12 +1012,12 @@
   }
 
   /** 自動模式換下一個社團前先等一下：面板倒數，可以立刻換或停止。用 sleep()（走背景計時），分頁在背景也照樣數。 */
-  async function countdown(sec) {
+  async function countdown(sec, nowLabel, tail) {
     let left = Math.max(0, Math.round(sec));
     let choice = "";
     const draw = () =>
       buttons([
-        { label: "立刻換下一個（" + left + " 秒後自動換）", primary: true, onClick: () => (choice = "next") },
+        { label: (nowLabel || "立刻換下一個") + "（" + left + " 秒後" + (tail || "自動換") + "）", primary: true, onClick: () => (choice = "next") },
         { label: "停止全部", danger: true, onClick: () => (choice = "stop") },
       ]);
     draw();
@@ -1699,8 +1730,12 @@
       let noperm = 0;
       const whyNotes = []; // 刪不了／不確定的原因（選單只有哪些字、FB 回什麼），寫進這個社團的紀錄
       let idle = 0;
-      const deadline = Date.now() + 180000; // 一個社團最多看 3 分鐘
-      while (!stopped && Date.now() < deadline && idle < 5 && scanned < 80) {
+      // 上限（1.6.7 放寬）：原本「3 分鐘／80 則」——同一篇在一個社團發七八次時，刪一則約 8 秒，3 分鐘先到，較舊的那幾則留在牆上
+      // （他 2026-12-07 回報 11/6 刪過的聯悅聚還在）。現在：最多看 MAX_SCAN 則；基本 5 分鐘，每刪一則再給 60 秒，最長 20 分鐘。
+      const MAX_SCAN = 200;
+      const startedAt = Date.now();
+      let deadline = startedAt + 300000;
+      while (!stopped && Date.now() < deadline && idle < 5 && scanned < MAX_SCAN) {
         let fresh = 0;
         let didDelete = false;
         for (const { btn, author } of postActionButtons()) {
@@ -1768,6 +1803,7 @@
           if (r !== "deleted" && r !== "deleted-unconfirmed" && lastDeleteNote && whyNotes.length < 2 && !whyNotes.includes(lastDeleteNote)) whyNotes.push(lastDeleteNote);
           await report("scanning", "已刪 " + deleted + " 則" + (unconfirmed ? "（" + unconfirmed + " 則背景未確認）" : "") + (uncertain ? "、不確定 " + uncertain : "") + (noperm ? "、刪不了 " + noperm : ""), deleted);
           didDelete = r === "deleted" || r === "deleted-unconfirmed" || r === "uncertain";
+          if (didDelete) deadline = Math.min(startedAt + 1200000, Math.max(deadline, Date.now() + 60000));
           if (didDelete) break; // 畫面變了，重新收集一次再繼續
         }
         if (stopped) return;
@@ -1785,7 +1821,7 @@
         (uncertain ? "；" + uncertain + " 則按了刪除但沒看到確認（請自己看）" : "") +
         (noperm ? "；" + noperm + " 則刪不了" : "") +
         (whyNotes.length ? "【" + whyNotes.join("／") + "】" : "") +
-        "（看了 " + scanned + " 則" + (scanned >= 80 ? "，到上限沒再往下看" : "") + "）";
+        "（看了 " + scanned + " 則" + (scanned >= MAX_SCAN ? "，到上限沒再往下看" : Date.now() >= deadline ? "，時間到沒再往下看" : "") + "）";
       log(msg, deleted ? "fbq-ok" : "fbq-bad");
       const status = deleted ? "deleted" : uncertain ? "uncertain" : noperm ? "nodelete" : "notfound";
       return finishGroup(status, msg, deleted);

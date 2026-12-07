@@ -507,3 +507,101 @@ export async function fetchYoutubeVideoStats(max = 300): Promise<PlatformVideoFe
     return base;
   }
 }
+
+// ---------------------------------------------------------------- 上傳影片（後台 /admin/videos/publish）
+
+export type YoutubePrivacy = "public" | "unlisted" | "private";
+
+/**
+ * 開一個「續傳上傳」的工作階段，回一條上傳網址給瀏覽器。
+ *
+ * 為什麼分兩段（伺服器開工作階段、瀏覽器傳檔）：
+ *   ・影片幾十 MB，**不能經過 Vercel 的函式**（整個請求 4.5MB 硬上限，見記憶 learning_vercel_payload_limit）。
+ *   ・也不想把 access token 交給瀏覽器。工作階段網址本身就是憑證、只能傳這一支檔、約一週過期。
+ *   ・開工作階段時帶 `Origin`，Google 才會讓那個網域的瀏覽器跨網域 PUT 上去並讀得到回應。
+ *
+ * 現有的 `youtube.force-ssl` 權限就能上傳（官方 videos.insert 文件列的四個 scope 之一），不用重新綁定。
+ * 配額：上傳走獨立的額度（預設每天 100 支），不吃讀留言那 10,000 點。
+ */
+export async function startYoutubeUpload(input: {
+  title: string;
+  description: string;
+  privacy: YoutubePrivacy;
+  size: number;
+  mime: string;
+  /** 發出上傳的那個頁面的網域（例：https://weikaihouse.com） */
+  origin: string;
+}): Promise<{ ok: true; uploadUrl: string } | { ok: false; error: string }> {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: "拿不到 access token，YouTube 授權可能已失效，請到留言收件匣重新綁定" };
+  try {
+    const res = await fetch(
+      "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json; charset=UTF-8",
+          "X-Upload-Content-Length": String(input.size),
+          "X-Upload-Content-Type": input.mime,
+          Origin: input.origin,
+        },
+        body: JSON.stringify({
+          // 22＝People & Blogs，YouTube 自己的預設分類
+          snippet: { title: input.title, description: input.description, categoryId: "22" },
+          status: { privacyStatus: input.privacy, selfDeclaredMadeForKids: false },
+        }),
+        cache: "no-store",
+      },
+    );
+    const uploadUrl = res.headers.get("location");
+    if (!res.ok || !uploadUrl) {
+      let msg = `YouTube 回 ${res.status}`;
+      try {
+        const j = (await res.json()) as { error?: { message?: string } };
+        if (j.error?.message) msg = j.error.message;
+      } catch {
+        /* 不是 JSON 就用預設訊息 */
+      }
+      return { ok: false, error: msg };
+    }
+    return { ok: true, uploadUrl };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * 上傳完回頭問 YouTube：這支是不是我們頻道的、現在實際是公開還是私人。
+ *
+ * 🔴 不要相信瀏覽器回報的「我設公開」—— Google 對「還沒通過 API 稽核的專案」上傳的影片
+ *    可能直接鎖成私人。畫面要印 YouTube 回的實際狀態，不是印我們送出去的那個。
+ */
+export async function getUploadedYoutubeVideo(
+  videoId: string,
+): Promise<{ ok: true; mine: boolean; privacy: string; title: string } | { ok: false; error: string }> {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: "拿不到 access token，授權可能已失效，請重新綁定" };
+  try {
+    const res = await fetch(`${YT_API}/videos?part=snippet,status&id=${encodeURIComponent(videoId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    const j = (await res.json().catch(() => ({}))) as {
+      items?: Array<{ snippet?: { channelId?: string; title?: string }; status?: { privacyStatus?: string } }>;
+      error?: { message?: string };
+    };
+    if (!res.ok) return { ok: false, error: j.error?.message || `YouTube 回 ${res.status}` };
+    const item = j.items?.[0];
+    if (!item) return { ok: false, error: "YouTube 上找不到這支影片（可能還在處理，或上傳其實沒完成）" };
+    const channel = await getBoundChannel();
+    return {
+      ok: true,
+      mine: Boolean(channel && item.snippet?.channelId === channel.id),
+      privacy: item.status?.privacyStatus || "unknown",
+      title: item.snippet?.title || "",
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}

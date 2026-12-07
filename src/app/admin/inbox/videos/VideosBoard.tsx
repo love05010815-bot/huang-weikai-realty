@@ -2,10 +2,10 @@
  * 影片觀看數排行的畫面（/admin/inbox/videos）。純畫面：吃一包 snapshot，不擋門、不抓資料。
  * 擋門與抓資料在同資料夾的 page.tsx；為什麼這樣排、規則是什麼，看 page.tsx 檔頭。
  */
-import { CIS } from "@/app/admin/_components/cis";
+import { CIS, CHIP } from "@/app/admin/_components/cis";
 import { Icon } from "@/app/admin/_ui/icons";
 import { PLATFORM_COLOR } from "@/lib/inbox-types";
-import { TIKTOK_NOTE, type VideoStatsSnapshot } from "@/lib/video-stats";
+import type { VideoStatsSnapshot } from "@/lib/video-stats";
 import { refreshVideoStatsAction } from "@/lib/actions/video-stats";
 import {
   VIDEO_PLATFORM_LABEL,
@@ -69,12 +69,15 @@ export default function VideosBoard({
   snapshot,
   platform,
   days,
+  flash,
 }: {
   snapshot: VideoStatsSnapshot;
   /** null = 全部平台、同一支影片併成一列 */
   platform: VideoPlatform | null;
   /** 只看最近幾天發的；null = 全部期間 */
   days: number | null;
+  /** 剛從某個平台的授權頁回來的結果（目前只有 TikTok 會帶），印在最上面 */
+  flash?: { ok: boolean; text: string } | null;
 }) {
   const inRange = withinDays(snapshot.all, days);
 
@@ -117,6 +120,19 @@ export default function VideosBoard({
           </form>
         </div>
 
+        {flash && (
+          <div
+            className={shell.notice}
+            style={
+              flash.ok
+                ? { borderColor: CHIP.success.border, background: CHIP.success.bg, color: CIS.text }
+                : { borderColor: CHIP.danger.border, background: CHIP.danger.bg, color: CIS.text }
+            }
+          >
+            {flash.text}
+          </div>
+        )}
+
         {/* ── 五個平台各自的狀態 ── */}
         <div className={styles.sources}>
           {snapshot.sources.map((s) => {
@@ -138,10 +154,10 @@ export default function VideosBoard({
                   </>
                 ) : (
                   <div className={styles.muted}>
-                    {s.platform === "tiktok"
-                      ? "還沒接"
-                      : !s.bound
-                        ? "還沒綁定（到「留言」分頁綁）"
+                    {!s.bound
+                      ? s.platform === "tiktok"
+                        ? "還沒綁定"
+                        : "還沒綁定（到「留言」分頁綁）"
                         : s.error
                           ? "抓取失敗"
                           : `${list.length} 支影片，觀看數拿不到`}
@@ -154,21 +170,19 @@ export default function VideosBoard({
 
         {/* ── 拿不到數字的平台，一家一段講清楚要做什麼 ── */}
         {snapshot.sources.map((s) => {
-          const msg =
-            s.platform === "tiktok"
-              ? TIKTOK_NOTE
-              : s.error
-                ? `${VIDEO_PLATFORM_LABEL[s.platform]} 抓取失敗：${s.error}`
-                : s.viewsMissing;
+          const msg = s.error
+            ? `${VIDEO_PLATFORM_LABEL[s.platform]} 抓取失敗：${s.error}`
+            : (s.viewsMissing ?? s.notice);
           if (!msg) return null;
-          const rebind = s.viewsMissing ? REBIND[s.platform] : undefined;
+          const rebindHref = s.viewsMissing ? REBIND[s.platform] : undefined;
+          const link = s.action ?? (rebindHref ? { href: rebindHref, label: `重新綁定 ${VIDEO_PLATFORM_LABEL[s.platform]} →` } : null);
           return (
             <div key={s.platform} className={styles.warnBox}>
               {msg}
-              {rebind && (
+              {link && (
                 <>
                   {" "}
-                  <a href={rebind}>重新綁定 {VIDEO_PLATFORM_LABEL[s.platform]} →</a>
+                  <a href={link.href}>{link.label}</a>
                 </>
               )}
             </div>

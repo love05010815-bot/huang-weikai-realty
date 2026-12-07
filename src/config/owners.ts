@@ -44,6 +44,8 @@ export const STALE_CONTACT_DAYS = 90;
  * 畫面提示、紅色標籤的門檻、提醒查詢的區間都讀這裡。
  */
 export const CONTRACT_REMIND_DAYS = 10;
+/** 每月幾號把「當月到期的合約」彙整成一則推 LINE（2026-12-03 他要的：統一月初 3 號一次通知，取代到期前 10 天逐件推） */
+export const CONTRACT_DIGEST_DAY = 3;
 
 /** 清單上「合約快到期」篩選與統計看的天數（比通知寬，讓他提早看到） */
 export const CONTRACT_SOON_DAYS = 30;

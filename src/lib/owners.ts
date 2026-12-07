@@ -809,6 +809,7 @@ export type ContractDueRow = {
   contractStart: string | null;
   contractEnd: string;
   contractRemindedFor: string | null;
+  askingPrice: string | null;
 };
 
 /**
@@ -829,14 +830,16 @@ export async function listContractsDue(today: string, until: string): Promise<Co
       contract_start: string | null;
       contract_end: string;
       contract_reminded_for: string | null;
+      asking_price: string | null;
     }[]
   >(
     `SELECT p.id, p.owner_id, o.name AS owner_name, o.phone AS owner_phone, p.address, p.community,
-            p.contract_no, p.contract_start, p.contract_end, p.contract_reminded_for
+            p.contract_no, p.contract_start, p.contract_end, p.contract_reminded_for, p.asking_price
        FROM owner_property p
        JOIN owner_client o ON o.id = p.owner_id
       WHERE p.contract_end IS NOT NULL AND p.contract_end >= ? AND p.contract_end <= ?
-      ORDER BY p.contract_end ASC, o.name ASC`,
+        AND p.status = 'listing'
+      ORDER BY p.contract_end ASC, p.address ASC`,
     today,
     until,
   );
@@ -851,15 +854,17 @@ export async function listContractsDue(today: string, until: string): Promise<Co
     contractStart: r.contract_start && DATE_RE.test(r.contract_start) ? r.contract_start : null,
     contractEnd: r.contract_end,
     contractRemindedFor: r.contract_reminded_for || null,
+    askingPrice: nn(r.asking_price),
   }));
 }
 
 /** 推完才標記，而且標的是「為哪個迄日推的」——迄日之後被改掉，updateProperty 會把它清掉再推 */
-export async function markContractReminded(propertyIds: string[]): Promise<void> {
+export async function markContractReminded(propertyIds: string[], marker: string): Promise<void> {
   if (propertyIds.length === 0) return;
   await ensureOwnerTables();
   await db.$executeRawUnsafe(
-    `UPDATE owner_property SET contract_reminded_for = contract_end WHERE id IN (${propertyIds.map(() => "?").join(",")})`,
+    `UPDATE owner_property SET contract_reminded_for = ? WHERE id IN (${propertyIds.map(() => "?").join(",")})`,
+    marker,
     ...propertyIds,
   );
 }

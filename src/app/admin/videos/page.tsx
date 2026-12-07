@@ -73,6 +73,14 @@ export default async function VideosAdminPage() {
           </div>
           <Link
             className={styles.btn}
+            style={{ borderColor: CIS.blue, color: CIS.text, background: "rgba(var(--adm-brand-rgb), 0.12)" }}
+            href="/admin/videos/publish"
+          >
+            <Icon name="video" size={15} />
+            上架新影片（傳到 YouTube）
+          </Link>
+          <Link
+            className={styles.btn}
             style={{ borderColor: CIS.cardBorder, color: CIS.textSub }}
             href="/videos"
             target="_blank"
