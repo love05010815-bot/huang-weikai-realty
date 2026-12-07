@@ -18,7 +18,7 @@ import BreadcrumbJsonLd from "@/app/_ui/BreadcrumbJsonLd";
 import SiteNav from "@/app/_ui/SiteNav";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SiteFooter from "@/app/_ui/SiteFooter";
-import { Icon, StatStrip } from "@/app/_ui/TrackRecord";
+import { Icon, StatCards } from "@/app/_ui/TrackRecord";
 import { getPublicDeals } from "@/lib/public-deals";
 import { ROLE_TEXT, communityStats, dealPlaceText, districtCounts, groupByMonth } from "@/lib/public-deals-text";
 import { listPublishedReports } from "@/lib/project-reports";
@@ -115,7 +115,7 @@ export default async function DealsPage() {
 
           {tiles.length > 0 && (
             <div className={home.container}>
-              <StatStrip tiles={tiles} headline="賣過的社區，我最清楚它的行情" label="成交實績數字" />
+              <StatCards tiles={tiles} headline="賣過的社區，我最清楚它的行情" label="成交實績數字" />
               {districts.length > 0 && (
                 <ul className={css.districts} aria-label={`民國 ${sinceYear} 年起各行政區成交件數`}>
                   {districts.map((d) => (
