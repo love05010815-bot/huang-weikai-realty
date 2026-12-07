@@ -636,7 +636,13 @@
   margin-top: 28px;
 }
 
+/* 2026-12-07（同日第二版）他貼了一段「立體方塊按鈕」的 CSS 指定照做，取代當天早上的游標擴散填滿：
+   白底粗框，左邊與下面各有一條色塊像厚度；滑過去整顆填滿主色、字變白，兩條色塊收掉、按鈕往左下壓進去。
+   他貼的原稿是藍色 #4ac0ee、框 5px、色塊 15px；這裡換成網站主色，尺寸照這顆 62px 高的按鈕等比縮（框 3px、色塊 9px）。
+   原稿用 margin 位移，這裡改 transform —— 按鈕在 grid 裡，動 margin 會推到旁邊那顆。
+   色塊是 ::before（左）／::after（下），突出按鈕外面，所以這顆不能有 overflow:hidden、也不做圓角。 */
 .heroRoleBtn {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -645,47 +651,39 @@
   /* 這個專案沒有全域 box-sizing reset；高度靠 min-height＋padding 撐，不設固定 height */
   box-sizing: border-box;
   padding: 12px 22px;
-  /* 12-07 改成「游標擴散填滿」：描邊膠囊，填色的圓是 .heroRoleFill（座標由 _ui/RoleButtons.tsx 寫進 --x／--y／--d） */
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  border-radius: 999px;
-  border: 2px solid var(--primary);
-  background: linear-gradient(135deg, #eef9f6 0%, #ffffff 65%);
+  border: 3px solid var(--primary);
+  background: #fff;
   color: var(--primary-dark);
   font-size: 18px;
   font-weight: 900;
   letter-spacing: 0.5px;
   text-decoration: none;
   white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(47, 168, 148, 0.18);
-  transition: color 0.55s ease-in-out, box-shadow 0.3s ease;
+  transition: all 0.15s 0.15s ease-out;
 }
 
-/* 填色的圓：圓心＝游標進出按鈕的那一點，直徑＝到最遠角的距離 × 2。
-   預設值（正中央、寬度的 2.2 倍）是給鍵盤 Tab 進來、沒有游標座標時用的。 */
-.heroRoleFill {
+.heroRoleBtn::before,
+.heroRoleBtn::after {
+  content: "";
   position: absolute;
-  left: var(--x, 50%);
-  top: var(--y, 50%);
-  width: var(--d, 220%);
-  aspect-ratio: 1;
-  border-radius: 50%;
   background: var(--primary);
-  transform: translate(-50%, -50%) scale(0);
-  transition: transform 0.55s ease-in-out;
-  pointer-events: none;
-  z-index: 0;
+  transition: all 0.15s 0.15s ease-out;
 }
 
-.heroRoleBtn[data-fill] .heroRoleFill,
-.heroRoleBtn:focus-visible .heroRoleFill {
-  transform: translate(-50%, -50%) scale(1);
+/* 左邊那條：比按鈕低 9px，看起來像往左下斜出去的厚度 */
+.heroRoleBtn::before {
+  top: 9px;
+  left: -12px;
+  width: 12px;
+  height: 100%;
 }
 
-.heroRoleLabel {
-  position: relative;
-  z-index: 1;
+/* 下面那條 */
+.heroRoleBtn::after {
+  top: 100%;
+  left: -12px;
+  width: 100%;
+  height: 12px;
 }
 
 /* 圖示放進圓底，按鈕才不會只是「字加一個 emoji」 */
@@ -699,41 +697,50 @@
   background: var(--accent-soft);
   font-size: 19px;
   flex: none;
-  position: relative;
-  z-index: 1;
-  transition: background-color 0.55s ease-in-out;
+  transition: background-color 0.15s 0.15s ease-out;
 }
 
 .heroRoleArrow {
   font-size: 22px;
   line-height: 1;
   opacity: 0.6;
-  position: relative;
-  z-index: 1;
-  transition: transform 0.3s ease, opacity 0.3s ease;
+  transition: opacity 0.15s 0.15s ease-out;
 }
 
-/* 字色跟著填色走（不掛 :hover —— 腳本還沒接手前 hover 不會有填色，字變白會消失在白底上） */
-.heroRoleBtn[data-fill],
+.heroRoleBtn:hover,
 .heroRoleBtn:focus-visible {
+  background: var(--primary);
   color: #fff;
-  box-shadow: 0 12px 26px rgba(47, 168, 148, 0.3);
+  transform: translate(-5px, 5px);
 }
 
-.heroRoleBtn[data-fill] .heroRoleIcon,
+.heroRoleBtn:hover::before,
+.heroRoleBtn:focus-visible::before {
+  top: 0;
+  left: 0;
+  width: 0;
+}
+
+.heroRoleBtn:hover::after,
+.heroRoleBtn:focus-visible::after {
+  left: 0;
+  height: 0;
+}
+
+.heroRoleBtn:hover .heroRoleIcon,
 .heroRoleBtn:focus-visible .heroRoleIcon {
   background: #fff;
 }
 
-.heroRoleBtn[data-fill] .heroRoleArrow,
+.heroRoleBtn:hover .heroRoleArrow,
 .heroRoleBtn:focus-visible .heroRoleArrow {
   opacity: 1;
-  transform: translateX(3px);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .heroRoleBtn,
-  .heroRoleFill,
+  .heroRoleBtn::before,
+  .heroRoleBtn::after,
   .heroRoleIcon,
   .heroRoleArrow {
     transition: none;
