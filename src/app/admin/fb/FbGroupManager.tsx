@@ -923,15 +923,57 @@ export default function FbGroupManager({
   const delSnippet = delIsKeyword ? delKeyword.trim() : delSourceJob ? String(delSourceJob.adSnippet || "").replace(/…$/, "") : delSourceAd ? matchSnippetOf(delSourceAd.text) : "";
   const delSnippetShown = delIsKeyword ? delKeywordNorm : matchSnippetOf(delSnippet);
   /** 這次列哪些社團：紀錄那批＝當時發過的那些（帶當時的結果）；文案＝這個身分底下的社團 */
-  const delGroups: { id: string; name: string; url: string; status: string; missing: boolean }[] = delSourceJob
-    ? delSourceJob.results.map((r) => {
+  // 🔴 2026-12-07 他回報「11/6 安排刪聯悅聚，海線人動起來還有那篇」：同一篇廣告分好幾批發，從「紀錄某一批」刪只列那一批的社團，
+  //    11/2 另一批發到的社團根本不在清單裡。現在把「同一篇（開頭一樣）、同一個身分」的每一批都算進來：
+  //    delEverPosted＝這篇在哪些社團發成功過（任何一批）；紀錄來源的清單＝選的那批＋其他批；文案來源的預勾也看它，不再只看社團「上次結果」。
+  const delEverPosted = new Map<string, { status: string; name: string }>();
+  let delOtherBatches = 0; // 除了選的那一批，還有幾批發過同一篇
+  if (!delIsKeyword && delSnippetShown) {
+    for (const j of history) {
+      if ((j.kind ?? "post") !== "post" || !j.adSnippet) continue;
+      if (matchSnippetOf(String(j.adSnippet).replace(/…$/, "")) !== delSnippetShown) continue;
+      if (delIdentity && j.identityName && j.identityName !== delIdentity.name) continue;
+      let hit = false;
+      for (const r of j.results) {
+        if (r.status !== "posted" && r.status !== "pending") continue;
+        hit = true;
+        const cur = delEverPosted.get(r.groupId);
+        if (!cur || (cur.status !== "posted" && r.status === "posted")) delEverPosted.set(r.groupId, { status: r.status, name: r.groupName });
+      }
+      if (hit && (!delSourceJob || j.id !== delSourceJob.id)) delOtherBatches++;
+    }
+  }
+  /** 「這個身分的全部社團都找一遍」：不管紀錄上有沒有發過，全部列出來全勾（紀錄被清過、換過電腦、手動發的都刪得到；沒這篇的社團只會回「沒找到」） */
+  const [delWide, setDelWide] = useState(false);
+  type DelGroup = { id: string; name: string; url: string; status: string; missing: boolean; other?: boolean };
+  const delGroups: DelGroup[] = (() => {
+    const out: DelGroup[] = [];
+    const have = new Set<string>();
+    const push = (g: DelGroup) => {
+      if (have.has(g.id)) return;
+      have.add(g.id);
+      out.push(g);
+    };
+    if (delSourceJob) {
+      for (const r of delSourceJob.results) {
         const g = groups.find((x) => x.id === r.groupId);
-        return { id: r.groupId, name: g?.name || r.groupName, url: g?.url || "", status: r.status, missing: !g };
-      })
-    : groupsForIdentity(delIdentityId).map((g) => ({ id: g.id, name: g.name, url: g.url, status: g.lastResult?.status || "", missing: false }));
-  // 預勾：紀錄那批／文案＝上次結果是已發佈或待審核的；關鍵字＝不知道發到哪、這個身分的社團全勾（外掛沒找到就記「沒找到」，不會亂刪）
-  const delDefaultIds = (list: typeof delGroups) =>
-    list.filter((g) => !g.missing && (delIsKeyword ? g.url !== "" : g.status === "posted" || g.status === "pending")).map((g) => g.id);
+        const ever = delEverPosted.get(r.groupId);
+        push({ id: r.groupId, name: g?.name || r.groupName, url: g?.url || "", status: r.status === "posted" || r.status === "pending" ? r.status : ever?.status || r.status, missing: !g });
+      }
+      for (const [gid, ever] of delEverPosted) {
+        const g = groups.find((x) => x.id === gid);
+        push({ id: gid, name: g?.name || ever.name, url: g?.url || "", status: ever.status, missing: !g, other: true });
+      }
+    }
+    if (!delSourceJob || delWide) {
+      for (const g of groupsForIdentity(delIdentityId)) push({ id: g.id, name: g.name, url: g.url, status: delEverPosted.get(g.id)?.status || g.lastResult?.status || "", missing: false });
+    }
+    return out;
+  })();
+  // 預勾：紀錄那批／文案＝這篇在那個社團發成功過（任何一批）或上次結果是已發佈／待審核；關鍵字、「全部都找一遍」＝有網址的全勾（外掛沒找到就記「沒找到」，不會亂刪）
+  const delDefaultIds = (list: DelGroup[]) =>
+    list.filter((g) => !g.missing && (delIsKeyword ? g.url !== "" : g.status === "posted" || g.status === "pending" || delEverPosted.has(g.id))).map((g) => g.id);
+  const delAllIds = (list: DelGroup[]) => list.filter((g) => !g.missing && g.url !== "").map((g) => g.id);
   // 換來源：紀錄那批 → 身分跟著那批、預勾當時發成功的；文案 → 預勾上次結果是已發佈的
   useEffect(() => {
     if (!loaded) return;
@@ -940,14 +982,22 @@ export default function FbGroupManager({
       if (byName && byName.id !== delIdentityId) setDelIdentityId(byName.id);
       else if (!byName && !delIdentityId && identities[0]) setDelIdentityId(identities[0].id);
     } else if (!delIdentityId && identities[0]) setDelIdentityId(identities[0].id);
+    setDelWide(false);
     setDelChecked(new Set(delDefaultIds(delGroups)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [delSourceKey, loaded]);
+  // 身分換了（含「選了紀錄那批 → 身分跟著那批」那一下）：其他批次要照新身分重算，所以紀錄來源也要重勾
   useEffect(() => {
-    if (!loaded || delSourceJob) return;
-    setDelChecked(new Set(delDefaultIds(delGroups)));
+    if (!loaded) return;
+    setDelChecked(new Set(delWide ? delAllIds(delGroups) : delDefaultIds(delGroups)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [delIdentityId]);
+  // 按了「全部社團都找一遍」：清單長出來之後全勾
+  useEffect(() => {
+    if (!loaded || !delWide) return;
+    setDelChecked(new Set(delAllIds(delGroups)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [delWide]);
   const delPicked = delGroups.filter((g) => delChecked.has(g.id) && !g.missing && g.url);
 
   async function launchDelete() {
@@ -1821,10 +1871,30 @@ export default function FbGroupManager({
                 3. 到哪些社團刪 <span className={styles.hintInline}>（已勾 {delPicked.length} / {delGroups.filter((g) => !g.missing).length}）</span>
               </h2>
               <div>
-                <button type="button" className={styles.btnSm} disabled={delRunning} onClick={() => setDelChecked(new Set(delDefaultIds(delGroups)))}>
-                  只勾已發佈／待審核的（{delDefaultIds(delGroups).length}）
+                <button
+                  type="button"
+                  className={styles.btnSm}
+                  disabled={delRunning || !delSourceKey || !delIdentityId}
+                  title="不管紀錄上有沒有發過，這個身分的每個社團都進去找一遍。沒有這篇的社團只會記「沒找到」，不會刪到別篇。"
+                  onClick={() => {
+                    if (delWide) setDelChecked(new Set(delAllIds(delGroups)));
+                    else setDelWide(true);
+                  }}
+                >
+                  🔎 這個身分的全部社團都找一遍（{groupsForIdentity(delIdentityId).filter((g) => g.url).length}）
                 </button>
-                <button type="button" className={styles.btnSm} disabled={delRunning} onClick={() => setDelChecked(new Set(delGroups.filter((g) => !g.missing).map((g) => g.id)))}>
+                <button
+                  type="button"
+                  className={styles.btnSm}
+                  disabled={delRunning}
+                  onClick={() => {
+                    setDelWide(false);
+                    setDelChecked(new Set(delDefaultIds(delGroups)));
+                  }}
+                >
+                  只勾發過這篇的（{delDefaultIds(delGroups).length}）
+                </button>
+                <button type="button" className={styles.btnSm} disabled={delRunning} onClick={() => setDelChecked(new Set(delAllIds(delGroups)))}>
                   全選
                 </button>
                 <button type="button" className={styles.btnSm} disabled={delRunning} onClick={() => setDelChecked(new Set())}>
@@ -1832,6 +1902,16 @@ export default function FbGroupManager({
                 </button>
               </div>
             </div>
+            {!delIsKeyword && !!delSourceKey && (
+              <p className={styles.hint}>
+                {delSourceJob && delOtherBatches > 0
+                  ? `同一篇廣告另外還有 ${delOtherBatches} 批發過，那幾批發到的社團也一起列進來、預設勾好了（標「其他批次」的）。`
+                  : delSourceJob
+                    ? "發佈紀錄裡只有這一批發過這篇。"
+                    : "預設勾的是「發佈紀錄裡這篇發成功過」的社團。"}
+                紀錄清過、換過電腦或手動發過的，按「🔎 這個身分的全部社團都找一遍」最保險。
+              </p>
+            )}
             {delGroups.length ? (
               <div className={styles.checklist}>
                 {delGroups.map((g) => (
@@ -1851,6 +1931,7 @@ export default function FbGroupManager({
                     />
                     <span className={styles.ciName}>{g.name}</span>
                     {g.status && badge(g.status)}
+                    {g.other && <span className={styles.hintInline}>其他批次</span>}
                     {g.missing && <span className={styles.hintInline}>已不在清單</span>}
                   </label>
                 ))}

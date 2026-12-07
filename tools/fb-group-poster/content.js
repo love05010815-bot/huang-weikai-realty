@@ -1730,8 +1730,12 @@
       let noperm = 0;
       const whyNotes = []; // 刪不了／不確定的原因（選單只有哪些字、FB 回什麼），寫進這個社團的紀錄
       let idle = 0;
-      const deadline = Date.now() + 180000; // 一個社團最多看 3 分鐘
-      while (!stopped && Date.now() < deadline && idle < 5 && scanned < 80) {
+      // 上限（1.6.7 放寬）：原本「3 分鐘／80 則」——同一篇在一個社團發七八次時，刪一則約 8 秒，3 分鐘先到，較舊的那幾則留在牆上
+      // （他 2026-12-07 回報 11/6 刪過的聯悅聚還在）。現在：最多看 MAX_SCAN 則；基本 5 分鐘，每刪一則再給 60 秒，最長 20 分鐘。
+      const MAX_SCAN = 200;
+      const startedAt = Date.now();
+      let deadline = startedAt + 300000;
+      while (!stopped && Date.now() < deadline && idle < 5 && scanned < MAX_SCAN) {
         let fresh = 0;
         let didDelete = false;
         for (const { btn, author } of postActionButtons()) {
@@ -1799,6 +1803,7 @@
           if (r !== "deleted" && r !== "deleted-unconfirmed" && lastDeleteNote && whyNotes.length < 2 && !whyNotes.includes(lastDeleteNote)) whyNotes.push(lastDeleteNote);
           await report("scanning", "已刪 " + deleted + " 則" + (unconfirmed ? "（" + unconfirmed + " 則背景未確認）" : "") + (uncertain ? "、不確定 " + uncertain : "") + (noperm ? "、刪不了 " + noperm : ""), deleted);
           didDelete = r === "deleted" || r === "deleted-unconfirmed" || r === "uncertain";
+          if (didDelete) deadline = Math.min(startedAt + 1200000, Math.max(deadline, Date.now() + 60000));
           if (didDelete) break; // 畫面變了，重新收集一次再繼續
         }
         if (stopped) return;
@@ -1816,7 +1821,7 @@
         (uncertain ? "；" + uncertain + " 則按了刪除但沒看到確認（請自己看）" : "") +
         (noperm ? "；" + noperm + " 則刪不了" : "") +
         (whyNotes.length ? "【" + whyNotes.join("／") + "】" : "") +
-        "（看了 " + scanned + " 則" + (scanned >= 80 ? "，到上限沒再往下看" : "") + "）";
+        "（看了 " + scanned + " 則" + (scanned >= MAX_SCAN ? "，到上限沒再往下看" : Date.now() >= deadline ? "，時間到沒再往下看" : "") + "）";
       log(msg, deleted ? "fbq-ok" : "fbq-bad");
       const status = deleted ? "deleted" : uncertain ? "uncertain" : noperm ? "nodelete" : "notfound";
       return finishGroup(status, msg, deleted);
