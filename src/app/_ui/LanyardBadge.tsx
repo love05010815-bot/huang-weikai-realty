@@ -3,6 +3,7 @@
  * 🪪 掛繩識別證（首頁彈跳名片的本體，2026-12-07 系統擁有者指定）
  *
  * 一張掛在繩子上的識別證：從畫面上方被甩進來、像鐘擺一樣擺盪後停在中央。
+ * 2026-12-07 同日他看過直式版後：「設計改以我的名片排版為主，改為橫式的」——正面現在是橫式證件套，裡面放的就是他的名片圖。
  * 訪客可以抓住證件拖曳、往旁邊甩；水平甩得越快，證件越會沿垂直軸轉動，轉過一半看到背面（大字 PASS）。
  * 沒人碰的時候偶爾被輕推一下。
  *
@@ -35,17 +36,23 @@ const HINGE_FRICTION = 0.035;
 const FLIP_SPRING = 30;
 const FLIP_DAMP = 5.5;
 const FLIP_DRIVE = 8;
+/** 名片圖的高寬比（1078×653） */
+const CARD_RATIO = 653 / 1078;
+/** 套子上緣、四周的邊，各佔證件寬的幾成 */
+const HEAD_K = 0.1;
+const PAD_K = 0.028;
+/** 整個證件套的高寬比 */
+const HOLDER_RATIO = HEAD_K + (1 - PAD_K * 2) * CARD_RATIO + PAD_K;
 /** 收起時頂端往上抽的速度（px/s） */
 const RETRACT_SPEED = 2800;
 
 type Props = {
-  photoSrc: string;
+  /** 正面放的名片圖（橫式） */
+  cardSrc: string;
+  /** 名片圖載不到時，白卡上寫的名字與電話 */
   name: string;
-  /** 名字下面那行小字 */
-  subtitle: string;
-  /** 條碼底下那排數字（也拿來決定條碼的粗細，所以每個人的條碼不一樣） */
   code: string;
-  /** 背面最底下那行小字 */
+  /** 套子上緣右邊、背面最底下那行小字 */
   backLabel: string;
   /** 給讀螢幕軟體的說明 */
   label: string;
@@ -58,7 +65,7 @@ type Props = {
   className?: string;
 };
 
-export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel, label, retract, onGrab, onMiss, className }: Props) {
+export default function LanyardBadge({ cardSrc, name, code, backLabel, label, retract, onGrab, onMiss, className }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // 這些值會變，但不該讓整個物理場景重來，所以放 ref 給迴圈讀
   const retractRef = useRef(retract);
@@ -89,18 +96,21 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
     };
     const FONT = css.fontFamily || "sans-serif";
 
-    const photo = new Image();
-    let photoReady = false;
-    photo.onload = () => {
-      photoReady = true;
+    const card = new Image();
+    let cardReady = false;
+    card.onload = () => {
+      cardReady = true;
     };
-    photo.src = photoSrc;
+    card.src = cardSrc;
 
     // ---- 場景尺寸（setup() 會重算） ----
     let W = 0;
     let H = 0;
     let bw = 0; // 證件寬
     let bh = 0; // 證件高
+    let ku = 0; // 夾子、繩子、圓角用的基準長度（不跟著證件變寬而變粗）
+    let headH = 0; // 套子上緣那一條的高度
+    let pad = 0; // 套子四周的邊
     let clipH = 0; // 繩子末端到證件上緣（金屬夾那一段）
     let segLen = 0;
     let rigid = 0; // 證件上下兩顆粒子的距離
@@ -122,14 +132,18 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
 
       // 底下那塊說明與按鈕要留位置（手機上按鈕排成兩列，比較高）
       const footReserve = W < 640 ? 190 : 150;
-      bw = Math.min(250, Math.max(170, W * 0.56));
-      bh = bw * 1.42;
+      // 橫式：寬度先吃螢幕的 88%，上限 460
+      bw = Math.min(460, Math.max(240, W * 0.88));
+      bh = bw * HOLDER_RATIO;
       const room = H - footReserve - 70;
       if (bh > room) {
-        bh = Math.max(200, room);
-        bw = bh / 1.42;
+        bh = Math.max(150, room);
+        bw = bh / HOLDER_RATIO;
       }
-      clipH = bw * 0.17;
+      headH = bw * HEAD_K;
+      pad = bw * PAD_K;
+      ku = Math.min(250, bh / 1.3);
+      clipH = ku * 0.17;
       const cardTop = Math.max(clipH + 40, (H - footReserve) / 2 - bh / 2 + 16);
       anchorX = W / 2;
       // 繩子的固定點在畫面上方半個螢幕高的地方：繩子長，擺得慢，看起來才像掛著的東西而不是彈簧玩具
@@ -154,7 +168,7 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
         const side = Math.min(ropeLen * 0.3, W * 0.2);
         const startX = anchorX - side;
         const startY = anchorY;
-        const vx = Math.min(760, W * 1.25) * STEP;
+        const vx = Math.min(760, W * 1.0) * STEP;
         for (let i = 0; i <= SEG; i++) {
           const t = i / SEG;
           const x = anchorX + (startX - anchorX) * t;
@@ -328,7 +342,7 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
 
       // 翻面：水平速度推、彈簧拉回正面
       const vx = (top.x - top.px + (bottom.x - bottom.px)) / 2 / STEP;
-      flipV += (-FLIP_SPRING * flip - FLIP_DAMP * flipV + FLIP_DRIVE * (vx / bw)) * STEP;
+      flipV += (-FLIP_SPRING * flip - FLIP_DAMP * flipV + FLIP_DRIVE * (vx / ku)) * STEP;
       flip += flipV * STEP;
     };
 
@@ -369,7 +383,7 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
         }
         ctx.lineTo(rope[SEG].x, rope[SEG].y);
       };
-      const sw = Math.max(11, bw * 0.066);
+      const sw = Math.max(11, ku * 0.066);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.save();
@@ -396,23 +410,23 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
 
     const drawClip = () => {
       // 掛孔的金屬環
-      const ringR = bw * 0.05;
-      ctx.lineWidth = bw * 0.018;
+      const ringR = ku * 0.05;
+      ctx.lineWidth = ku * 0.018;
       ctx.strokeStyle = "#b9c4c8";
       ctx.beginPath();
       ctx.arc(0, ringR * 0.6, ringR, 0, Math.PI * 2);
       ctx.stroke();
       // 金屬夾
-      const cw = bw * 0.2;
+      const cw = ku * 0.2;
       const cy = ringR * 1.2;
-      const ch = clipH - cy + bw * 0.075;
+      const ch = clipH - cy + ku * 0.075;
       const g = ctx.createLinearGradient(-cw / 2, 0, cw / 2, 0);
       g.addColorStop(0, "#9aa7ac");
       g.addColorStop(0.35, "#f1f5f6");
       g.addColorStop(0.65, "#c5cfd3");
       g.addColorStop(1, "#8f9ca1");
       ctx.fillStyle = g;
-      roundRect(-cw / 2, cy, cw, ch, bw * 0.02);
+      roundRect(-cw / 2, cy, cw, ch, ku * 0.02);
       ctx.fill();
       ctx.strokeStyle = "rgba(34, 50, 63, 0.25)";
       ctx.lineWidth = 1;
@@ -420,134 +434,100 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
       // 夾子上的鉚釘
       ctx.fillStyle = "#7f8c91";
       ctx.beginPath();
-      ctx.arc(0, cy + ch - bw * 0.04, bw * 0.014, 0, Math.PI * 2);
+      ctx.arc(0, cy + ch - ku * 0.04, ku * 0.014, 0, Math.PI * 2);
       ctx.fill();
     };
 
-    const drawFront = (x: number, y: number) => {
-      const r = bw * 0.07;
-      ctx.fillStyle = "#fff";
-      roundRect(x, y, bw, bh, r);
-      ctx.fill();
-
-      ctx.save();
-      roundRect(x, y, bw, bh, r);
-      ctx.clip();
-
-      // 上面那條深色帶
-      const bandH = bh * 0.25;
-      const band = ctx.createLinearGradient(x, y, x + bw, y + bandH);
-      band.addColorStop(0, C.contact);
-      band.addColorStop(1, C.footer);
-      ctx.fillStyle = band;
-      ctx.fillRect(x, y, bw, bandH);
-      // 帶子上的點點（跟首頁實績卡同一種底紋）
-      ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
-      for (let py = y + 8; py < y + bandH; py += 11) {
-        for (let px = x + 8; px < x + bw; px += 11) {
+    /** 套子上的點點底紋（跟首頁實績卡同一種） */
+    const dots = (x: number, y: number, w: number, h: number, gap: number, alpha: number) => {
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+      for (let py = y + gap * 0.7; py < y + h; py += gap) {
+        for (let px = x + gap * 0.7; px < x + w; px += gap) {
           ctx.beginPath();
           ctx.arc(px, py, 1, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-      // 底部一條主色
-      ctx.fillStyle = C.primary;
-      ctx.fillRect(x, y + bh - bh * 0.022, bw, bh * 0.022);
-
-      // VISITOR PASS
-      ctx.fillStyle = C.accent;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = `800 ${bw * 0.062}px ${FONT}`;
-      spaced("VISITOR PASS", 0, y + bh * 0.125, bw * 0.02);
-
-      // 頭像（壓在色帶與白底的交界上）
-      const ar = bw * 0.235;
-      const acy = y + bandH + ar * 0.42;
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(0, acy, ar + bw * 0.03, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = C.accent;
-      ctx.lineWidth = bw * 0.014;
-      ctx.beginPath();
-      ctx.arc(0, acy, ar + bw * 0.012, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(0, acy, ar, 0, Math.PI * 2);
-      ctx.clip();
-      if (photoReady && photo.naturalWidth > 0) {
-        // 形象照是正方形、臉在中間偏上：裁掉四周的灰底，讓臉大一點
-        const side = Math.min(photo.naturalWidth, photo.naturalHeight);
-        const crop = side * 0.74;
-        const sx = (photo.naturalWidth - crop) / 2 + side * 0.02;
-        const sy = side * 0.07;
-        ctx.drawImage(photo, sx, sy, crop, crop, -ar, acy - ar, ar * 2, ar * 2);
-      } else {
-        ctx.fillStyle = C.accentSoft;
-        ctx.fillRect(-ar, acy - ar, ar * 2, ar * 2);
-        ctx.fillStyle = C.primaryDark;
-        ctx.font = `900 ${ar}px ${FONT}`;
-        ctx.fillText(Array.from(name)[0] ?? "", 0, acy);
-      }
-      ctx.restore();
-
-      // 名字與頭銜
-      ctx.fillStyle = C.ink;
-      ctx.font = `900 ${bw * 0.125}px ${FONT}`;
-      spaced(name, 0, acy + ar + bh * 0.085, bw * 0.02);
-      ctx.fillStyle = C.muted;
-      ctx.font = `700 ${bw * 0.05}px ${FONT}`;
-      ctx.fillText(subtitle, 0, acy + ar + bh * 0.16);
-
-      // 條碼：粗細由 code 的每個數字決定
-      const digits = code.replace(/\D/g, "") || "0";
-      const bcW = bw * 0.7;
-      const bcH = bh * 0.085;
-      const bcY = y + bh * 0.815;
-      const pattern: number[] = [];
-      for (let i = 0; i < 46; i++) {
-        const d = Number(digits[i % digits.length]);
-        pattern.push(1 + ((d + i * 3) % 3));
-      }
-      const units = pattern.reduce((s, n) => s + n, 0);
-      const unit = bcW / units;
-      let bx = -bcW / 2;
-      ctx.fillStyle = C.ink;
-      pattern.forEach((n, i) => {
-        if (i % 2 === 0) ctx.fillRect(bx, bcY, Math.max(1, unit * n - 0.4), bcH);
-        bx += unit * n;
-      });
-      ctx.fillStyle = C.muted;
-      ctx.font = `700 ${bw * 0.043}px ${FONT}`;
-      spaced(code, 0, bcY + bcH + bh * 0.03, bw * 0.012);
-
-      ctx.restore();
     };
 
-    const drawBack = (x: number, y: number) => {
-      const r = bw * 0.07;
+    /** 證件套的底（深藍綠漸層），正反面共用 */
+    const holderBody = (x: number, y: number, r: number) => {
       const g = ctx.createLinearGradient(x, y, x + bw, y + bh);
       g.addColorStop(0, C.contact);
       g.addColorStop(1, C.footer);
       ctx.fillStyle = g;
       roundRect(x, y, bw, bh, r);
       ctx.fill();
+    };
+
+    // 正面：橫式證件套，裡面放的就是他的名片（排版、字、顏色都照名片原樣，不重畫）。
+    // 套子只有上緣一條（掛孔＋VISITOR PASS）與四周一圈細邊，用網站的深藍綠。
+    const drawFront = (x: number, y: number) => {
+      const r = ku * 0.07;
+      holderBody(x, y, r);
+      ctx.save();
+      roundRect(x, y, bw, bh, r);
+      ctx.clip();
+      dots(x, y, bw, headH, 11, 0.1);
+      ctx.restore();
+
+      // 上緣：掛孔在正中間（draw() 畫），左邊 VISITOR PASS、右邊品牌名
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 ${headH * 0.34}px ${FONT}`;
+      ctx.fillStyle = C.accent;
+      spaced("VISITOR PASS", -bw * 0.28, y + headH * 0.52, headH * 0.07);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+      spaced(backLabel, bw * 0.28, y + headH * 0.52, headH * 0.1);
+
+      // 名片
+      const cx0 = x + pad;
+      const cy0 = y + headH;
+      const cw = bw - pad * 2;
+      const ch = cw * CARD_RATIO;
+      const cr = ku * 0.028;
+      ctx.save();
+      roundRect(cx0, cy0, cw, ch, cr);
+      ctx.clip();
+      if (cardReady && card.naturalWidth > 0) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(card, cx0, cy0, cw, ch);
+      } else {
+        // 名片圖還沒載到（或載不到）：先給一張有名字與電話的白卡，不要空著
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(cx0, cy0, cw, ch);
+        ctx.fillStyle = C.ink;
+        ctx.font = `900 ${ch * 0.2}px ${FONT}`;
+        spaced(name, 0, cy0 + ch * 0.42, ch * 0.04);
+        ctx.fillStyle = C.primaryDark;
+        ctx.font = `800 ${ch * 0.12}px ${FONT}`;
+        spaced(code, 0, cy0 + ch * 0.66, ch * 0.012);
+      }
+      // 套子塑膠面左上角一點反光
+      const gloss = ctx.createLinearGradient(cx0, cy0, cx0 + cw * 0.6, cy0 + ch);
+      gloss.addColorStop(0, "rgba(255, 255, 255, 0.14)");
+      gloss.addColorStop(0.3, "rgba(255, 255, 255, 0)");
+      gloss.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = gloss;
+      ctx.fillRect(cx0, cy0, cw, ch);
+      ctx.restore();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = 1;
+      roundRect(cx0, cy0, cw, ch, cr);
+      ctx.stroke();
+    };
+
+    const drawBack = (x: number, y: number) => {
+      const r = ku * 0.07;
+      holderBody(x, y, r);
 
       ctx.save();
       roundRect(x, y, bw, bh, r);
       ctx.clip();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-      for (let py = y + 10; py < y + bh; py += 13) {
-        for (let px = x + 10; px < x + bw; px += 13) {
-          ctx.beginPath();
-          ctx.arc(px, py, 1.1, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
+      dots(x, y, bw, bh, 13, 0.08);
       // 右上角一圈蜜桃色的光
-      const glow = ctx.createRadialGradient(x + bw, y, 0, x + bw, y, bw * 0.9);
+      const glow = ctx.createRadialGradient(x + bw, y, 0, x + bw, y, bw * 0.7);
       glow.addColorStop(0, "rgba(244, 168, 118, 0.38)");
       glow.addColorStop(1, "rgba(244, 168, 118, 0)");
       ctx.fillStyle = glow;
@@ -557,19 +537,19 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
       ctx.strokeStyle = C.accent;
       ctx.globalAlpha = 0.55;
       ctx.lineWidth = 1.5;
-      roundRect(x + bw * 0.05, y + bw * 0.05, bw * 0.9, bh - bw * 0.1, r * 0.7);
+      roundRect(x + pad, y + headH, bw - pad * 2, bh - headH - pad, r * 0.6);
       ctx.stroke();
       ctx.globalAlpha = 1;
 
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#fff";
-      ctx.font = `900 ${bw * 0.3}px ${FONT}`;
-      spaced("PASS", 0, y + bh * 0.47, bw * 0.02);
+      ctx.font = `900 ${bh * 0.36}px ${FONT}`;
+      spaced("PASS", 0, y + bh * 0.5, bh * 0.04);
       ctx.fillStyle = C.accent;
-      ctx.fillRect(-bw * 0.13, y + bh * 0.6, bw * 0.26, bw * 0.014);
-      ctx.font = `800 ${bw * 0.056}px ${FONT}`;
-      spaced(backLabel, 0, y + bh * 0.68, bw * 0.02);
+      ctx.fillRect(-bh * 0.16, y + bh * 0.72, bh * 0.32, Math.max(2, bh * 0.012));
+      ctx.font = `800 ${bh * 0.07}px ${FONT}`;
+      spaced(backLabel, 0, y + bh * 0.82, bh * 0.025);
     };
 
     const draw = () => {
@@ -591,8 +571,8 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
       ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
       ctx.shadowBlur = 34;
       ctx.shadowOffsetY = 18;
-      ctx.fillStyle = front ? "#fff" : C.footer;
-      roundRect(x, y, bw, bh, bw * 0.07);
+      ctx.fillStyle = C.footer;
+      roundRect(x, y, bw, bh, ku * 0.07);
       ctx.fill();
       ctx.restore();
 
@@ -601,14 +581,14 @@ export default function LanyardBadge({ photoSrc, name, subtitle, code, backLabel
 
       // 掛孔
       ctx.fillStyle = "rgba(12, 34, 34, 0.55)";
-      roundRect(-bw * 0.115, y + bh * 0.028, bw * 0.23, bw * 0.05, bw * 0.025);
+      roundRect(-ku * 0.115, y + headH / 2 - ku * 0.025, ku * 0.23, ku * 0.05, ku * 0.025);
       ctx.fill();
 
       // 轉到側面時暗一點，看起來才像一張有厚度的卡在轉
       const edge = 1 - Math.abs(c);
       if (edge > 0.02) {
         ctx.fillStyle = `rgba(12, 34, 34, ${Math.min(0.45, edge * 0.5)})`;
-        roundRect(x, y, bw, bh, bw * 0.07);
+        roundRect(x, y, bw, bh, ku * 0.07);
         ctx.fill();
       }
       drawClip();

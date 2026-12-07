@@ -21,7 +21,8 @@
  *   而是一張掛在繩子上的識別證，從上面甩進來、可以抓著甩（畫與物理都在 LanyardBadge.tsx）。
  *   其餘行為照舊：同一次瀏覽只跳一次、自動跳出的那次 5 秒後收成右上角小按鈕、×／點外面／Esc 收起。
  *   改掉的只有一條：原本「點名片暫停／繼續倒數」，現在是**抓住識別證就停止倒數**（他正在玩，不該被收走）。
- *   名片掃描圖還留在右上角小按鈕的縮圖與 /card 完整名片頁。
+ *   同日他看過直式版：「設計改以我的名片排版為主，改為橫式的」→ 識別證正面就是那張名片掃描圖（裝在橫式證件套裡），
+ *   不另外重畫頭像／條碼；背面仍是大字 PASS。
  *
  * 版面：
  *   ・識別證畫在鋪滿遮罩的 canvas 上，底下一塊白色小面板放提示與「加 LINE／撥打電話」；小按鈕固定在 header 下面靠右（top 用 CSS 變數 --card-chip-top，
@@ -153,9 +154,8 @@ export default function CardPopup() {
           {/* 識別證本體。點在證件以外＝收起（onMiss）；抓住證件＝停止倒數（onGrab） */}
           <LanyardBadge
             className={styles.stage}
-            photoSrc={OWNER.photoUrl}
+            cardSrc={CARD_SRC}
             name={OWNER.name}
-            subtitle={`${OWNER.company}・台中海線房仲`}
             code={OWNER.phone}
             backLabel="凱心成家"
             label={BADGE_ALT}
