@@ -21,6 +21,7 @@ import vid from "./videos/videos.module.css";
 import FaqList from "@/app/_ui/FaqList";
 import styles from "./home.module.css";
 import SiteNav from "@/app/_ui/SiteNav";
+import RoleButtons from "@/app/_ui/RoleButtons";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SectionWave from "@/app/_ui/SectionWave";
 import HomePopups from "@/app/_ui/HomePopups";
@@ -366,19 +367,7 @@ export default async function HomePage() {
                 </a>
               </div>
               {/* 我是屋主／我是買方 → /owner、/buyer（內容見 config/roles.ts） */}
-              <div className={styles.heroRoles} aria-label="我是屋主或買方">
-                {ROLE_LIST.map((r) => (
-                  <Link key={r.path} className={styles.heroRoleBtn} href={r.path}>
-                    <span className={styles.heroRoleIcon} aria-hidden="true">
-                      {r.icon}
-                    </span>
-                    {r.label}
-                    <span className={styles.heroRoleArrow} aria-hidden="true">
-                      ›
-                    </span>
-                  </Link>
-                ))}
-              </div>
+              <RoleButtons items={ROLE_LIST.map((r) => ({ path: r.path, label: r.label, icon: r.icon }))} />
             </div>
             <div className={styles.heroPhotoWrap}>
               {/* eslint-disable-next-line @next/next/no-img-element */}

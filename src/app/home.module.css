@@ -645,7 +645,11 @@
   /* 這個專案沒有全域 box-sizing reset；高度靠 min-height＋padding 撐，不設固定 height */
   box-sizing: border-box;
   padding: 12px 22px;
-  border-radius: 18px;
+  /* 12-07 改成「游標擴散填滿」：描邊膠囊，填色的圓是 .heroRoleFill（座標由 _ui/RoleButtons.tsx 寫進 --x／--y／--d） */
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 999px;
   border: 2px solid var(--primary);
   background: linear-gradient(135deg, #eef9f6 0%, #ffffff 65%);
   color: var(--primary-dark);
@@ -655,7 +659,33 @@
   text-decoration: none;
   white-space: nowrap;
   box-shadow: 0 8px 20px rgba(47, 168, 148, 0.18);
-  transition: transform 0.15s ease, background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.55s ease-in-out, box-shadow 0.3s ease;
+}
+
+/* 填色的圓：圓心＝游標進出按鈕的那一點，直徑＝到最遠角的距離 × 2。
+   預設值（正中央、寬度的 2.2 倍）是給鍵盤 Tab 進來、沒有游標座標時用的。 */
+.heroRoleFill {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: var(--d, 220%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--primary);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.55s ease-in-out;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.heroRoleBtn[data-fill] .heroRoleFill,
+.heroRoleBtn:focus-visible .heroRoleFill {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.heroRoleLabel {
+  position: relative;
+  z-index: 1;
 }
 
 /* 圖示放進圓底，按鈕才不會只是「字加一個 emoji」 */
@@ -669,29 +699,45 @@
   background: var(--accent-soft);
   font-size: 19px;
   flex: none;
+  position: relative;
+  z-index: 1;
+  transition: background-color 0.55s ease-in-out;
 }
 
 .heroRoleArrow {
   font-size: 22px;
   line-height: 1;
   opacity: 0.6;
-  transition: transform 0.15s ease, opacity 0.15s ease;
+  position: relative;
+  z-index: 1;
+  transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
-.heroRoleBtn:hover {
-  background: var(--primary);
+/* 字色跟著填色走（不掛 :hover —— 腳本還沒接手前 hover 不會有填色，字變白會消失在白底上） */
+.heroRoleBtn[data-fill],
+.heroRoleBtn:focus-visible {
   color: #fff;
-  transform: translateY(-3px);
   box-shadow: 0 12px 26px rgba(47, 168, 148, 0.3);
 }
 
-.heroRoleBtn:hover .heroRoleIcon {
-  background: rgba(255, 255, 255, 0.22);
+.heroRoleBtn[data-fill] .heroRoleIcon,
+.heroRoleBtn:focus-visible .heroRoleIcon {
+  background: #fff;
 }
 
-.heroRoleBtn:hover .heroRoleArrow {
+.heroRoleBtn[data-fill] .heroRoleArrow,
+.heroRoleBtn:focus-visible .heroRoleArrow {
   opacity: 1;
   transform: translateX(3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heroRoleBtn,
+  .heroRoleFill,
+  .heroRoleIcon,
+  .heroRoleArrow {
+    transition: none;
+  }
 }
 
 @media (max-width: 1000px) {
