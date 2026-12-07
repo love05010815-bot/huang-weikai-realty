@@ -17,14 +17,21 @@
  *   ・名片圖是他給的實體名片掃描檔 public/card/business-card-2026-09.jpg（1078×653）。
  *     換圖用新檔名（同名蓋檔會被瀏覽器快取繼續顯示舊圖）。
  *
+ * 2026-12-07 系統擁有者：「名片彈跳改為掛繩識別證動態效果」——跳出來的不再是一張名片掃描圖的對話框，
+ *   而是一張掛在繩子上的識別證，從上面甩進來、可以抓著甩（畫與物理都在 LanyardBadge.tsx）。
+ *   其餘行為照舊：同一次瀏覽只跳一次、自動跳出的那次 5 秒後收成右上角小按鈕、×／點外面／Esc 收起。
+ *   改掉的只有一條：原本「點名片暫停／繼續倒數」，現在是**抓住識別證就停止倒數**（他正在玩，不該被收走）。
+ *   名片掃描圖還留在右上角小按鈕的縮圖與 /card 完整名片頁。
+ *
  * 版面：
- *   ・對話框最寬 560px，手機 92vw；小按鈕固定在 header 下面靠右（top 用 CSS 變數 --card-chip-top，
+ *   ・識別證畫在鋪滿遮罩的 canvas 上，底下一塊白色小面板放提示與「加 LINE／撥打電話」；小按鈕固定在 header 下面靠右（top 用 CSS 變數 --card-chip-top，
  *     header 高度變了只改那一個數字）。
  *   ・z-index：遮罩 300（要蓋過 header 的 100 與右下角浮動 LINE 的 200），小按鈕 150（蓋內容、不蓋遮罩）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { OWNER, SOCIAL } from "@/config/owner";
+import LanyardBadge from "./LanyardBadge";
 import styles from "./CardPopup.module.css";
 
 /** 自動跳出後幾秒收起（系統擁有者指定 5 秒） */
@@ -35,12 +42,10 @@ const OPEN_DELAY_MS = 500;
 const SHRINK_MS = 380;
 
 /** sessionStorage 的鍵：這次瀏覽已經跳過名片了。改名片行為想讓大家再看一次，換個版號就好 */
-const SEEN_KEY = "card-popup-seen-v1";
+const SEEN_KEY = "card-popup-seen-v2";
 
 const CARD_SRC = "/card/business-card-2026-09.jpg";
-const CARD_ALT =
-  `${OWNER.name}的名片：${OWNER.company} 海線幸福房仲團隊 副店長，2023–2025 連續三年仟萬經紀人員；` +
-  `手機 ${OWNER.phone}、LINE ID show787865；梧棲新市鎮旗艦加盟店 (04)2657-2100，台中市梧棲區四維中路338號`;
+const BADGE_ALT = `${OWNER.name}的識別證：${OWNER.title}，手機 ${OWNER.phone}。可以用滑鼠或手指抓住拖曳。`;
 
 type Phase = "hidden" | "open" | "closing" | "chip";
 
@@ -124,11 +129,7 @@ export default function CardPopup() {
     setPhase("open");
   };
 
-  const hint = !auto
-    ? "點右上角 ×、名片外面或按 Esc 收起"
-    : paused
-      ? "已暫停・再點一下名片繼續倒數"
-      : `${left} 秒後收起・點名片可暫停`;
+  const hint = auto && !paused ? `${left} 秒後收起・抓住識別證甩甩看` : "抓住識別證拖曳、往旁邊甩・點 × 或外面收起";
 
   return (
     <>
@@ -145,34 +146,29 @@ export default function CardPopup() {
       {isOpen && (
         <div
           className={`${styles.backdrop} ${phase === "closing" ? styles.backdropOut : ""}`}
-          onClick={collapse}
-          role="presentation"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${OWNER.name}的識別證`}
         >
-          <div
-            className={`${styles.dialog} ${phase === "closing" ? styles.dialogShrink : ""}`}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${OWNER.name}的名片`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className={styles.head}>
-              <span className={styles.title}>我的名片，先收著。</span>
-              <button ref={closeBtnRef} type="button" className={styles.close} onClick={collapse} aria-label="收起名片">
-                ×
-              </button>
-            </div>
+          {/* 識別證本體。點在證件以外＝收起（onMiss）；抓住證件＝停止倒數（onGrab） */}
+          <LanyardBadge
+            className={styles.stage}
+            photoSrc={OWNER.photoUrl}
+            name={OWNER.name}
+            subtitle={`${OWNER.company}・台中海線房仲`}
+            code={OWNER.phone}
+            backLabel="凱心成家"
+            label={BADGE_ALT}
+            retract={phase === "closing"}
+            onGrab={() => setPaused(true)}
+            onMiss={collapse}
+          />
 
-            <button
-              type="button"
-              className={styles.cardBtn}
-              onClick={() => auto && setPaused((p) => !p)}
-              aria-pressed={auto ? paused : undefined}
-              title={auto ? (paused ? "再點一下繼續倒數" : "點一下暫停倒數") : undefined}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className={styles.cardImg} src={CARD_SRC} alt={CARD_ALT} width={1078} height={653} />
-            </button>
+          <button ref={closeBtnRef} type="button" className={styles.close} onClick={collapse} aria-label="收起識別證">
+            ×
+          </button>
 
+          <div className={styles.panel}>
             <div className={styles.foot}>
               <span className={styles.hint} aria-live="polite">
                 {hint}

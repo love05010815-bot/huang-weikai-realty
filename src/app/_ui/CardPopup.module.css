@@ -57,18 +57,15 @@
   display: none;
 }
 
-/* ---------- 遮罩與對話框 ---------- */
+/* ---------- 遮罩、識別證與底下的小面板（2026-12-07 改成掛繩識別證） ---------- */
 .backdrop {
   position: fixed;
   inset: 0;
   z-index: 300;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(12, 34, 34, 0.55);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  overflow: hidden;
+  background: rgba(12, 34, 34, 0.62);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   animation: fadeIn 0.25s ease both;
 }
 
@@ -76,50 +73,36 @@
   animation: fadeOut 0.38s ease both;
 }
 
-.dialog {
+/* 識別證的畫布：鋪滿整個遮罩。touch-action:none 手指拖證件時才不會變成捲頁或下拉重整 */
+.stage {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-width: 560px;
-  background: #fff;
-  color: var(--ink, #22323f);
-  border-radius: 18px;
-  padding: 14px 14px 12px;
-  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.35);
-  animation: popIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
-  /* 收起時往右上角縮 —— 那裡就是小按鈕出現的位置 */
-  transform-origin: top right;
-}
-
-.dialogShrink {
-  animation: shrink 0.38s cubic-bezier(0.4, 0, 0.8, 0.4) both;
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 10px 4px;
-}
-
-.title {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .close {
-  width: 34px;
-  height: 34px;
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  border: 1px solid rgba(34, 50, 63, 0.14);
+  border: 0;
   background: #fff;
   color: var(--ink, #22323f);
-  font-size: 22px;
+  font-size: 26px;
   line-height: 1;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
 }
 
 .close:hover,
@@ -127,28 +110,31 @@
   background: var(--accent-soft, #fde7d6);
 }
 
-/* 名片本體：整張圖就是一顆按鈕（點了暫停／繼續倒數） */
-.cardBtn {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 1px solid rgba(34, 50, 63, 0.14);
-  border-radius: 10px;
-  overflow: hidden;
-  background: #fff;
-  cursor: pointer;
-  line-height: 0;
-}
-
-.cardBtn:focus-visible {
+.close:focus-visible {
   outline: 2px solid var(--accent, #f4a876);
   outline-offset: 2px;
 }
 
-.cardImg {
-  width: 100%;
-  height: auto;
-  display: block;
+/* 底下的白色小面板：提示＋加 LINE／撥打電話＋完整名片頁。
+   高度要跟 LanyardBadge.tsx 的 footReserve（桌機 150、手機 190）對得上，不然識別證會壓到它。 */
+.panel {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 2;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 24px));
+  padding: 12px 14px 10px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--ink, #22323f);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  animation: panelIn 0.4s 0.15s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
+.backdropOut .panel,
+.backdropOut .close {
+  animation: fadeOut 0.2s ease both;
 }
 
 .foot {
@@ -157,7 +143,6 @@
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-top: 12px;
 }
 
 .hint {
@@ -234,15 +219,9 @@
   to { opacity: 0; }
 }
 
-@keyframes popIn {
-  from { opacity: 0; transform: translateY(14px) scale(0.94); }
-  to { opacity: 1; transform: none; }
-}
-
-/* 往右上角縮：最後停在小按鈕附近，看起來像被「收」進去 */
-@keyframes shrink {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translate(calc(50vw - 50% - 20px), calc(-50vh + 50% + 96px)) scale(0.18); }
+@keyframes panelIn {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to { opacity: 1; transform: translateX(-50%); }
 }
 
 @keyframes chipIn {
@@ -254,8 +233,7 @@
   .chip,
   .backdrop,
   .backdropOut,
-  .dialog,
-  .dialogShrink {
+  .panel {
     animation: none;
   }
 }
@@ -280,12 +258,14 @@
   .chipTextShort {
     display: inline;
   }
-  .backdrop {
-    padding: 12px;
-  }
-  .dialog {
-    padding: 12px 10px 10px;
+  .panel {
+    bottom: 12px;
+    padding: 10px 10px 8px;
     border-radius: 14px;
+  }
+  .close {
+    top: 12px;
+    right: 12px;
   }
   .foot {
     flex-direction: column;
