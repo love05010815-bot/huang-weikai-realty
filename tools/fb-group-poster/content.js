@@ -1732,9 +1732,9 @@
       let idle = 0;
       // 上限（1.6.7 放寬）：原本「3 分鐘／80 則」——同一篇在一個社團發七八次時，刪一則約 8 秒，3 分鐘先到，較舊的那幾則留在牆上
       // （他 2026-12-07 回報 11/6 刪過的聯悅聚還在）。現在：最多看 MAX_SCAN 則；基本 5 分鐘，每刪一則再給 60 秒，最長 20 分鐘。
-      const MAX_SCAN = 200;
+      const MAX_SCAN = 400; // 1.6.8：他 10/13 發的舊貼文還在（一天發兩三批，兩個月前的排在兩百則以後）
       const startedAt = Date.now();
-      let deadline = startedAt + 300000;
+      let deadline = startedAt + 480000;
       while (!stopped && Date.now() < deadline && idle < 5 && scanned < MAX_SCAN) {
         let fresh = 0;
         let didDelete = false;
