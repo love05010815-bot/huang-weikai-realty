@@ -642,6 +642,9 @@
    原稿用 margin 位移，這裡改 transform —— 按鈕在 grid 裡，動 margin 會推到旁邊那顆。
    色塊是 ::before（左）／::after（下），突出按鈕外面，所以這顆不能有 overflow:hidden、也不做圓角。 */
 .heroRoleBtn {
+  /* 2026-12-07 同日他貼了一顆赤陶橘底深色字的按鈕截圖：「配色改這個顏色」。色碼是從截圖取的；
+     只有這兩顆用，所以放區域變數、不進全站的色票。填滿後字用深色（同他的截圖；白字在這個橘上對比不夠）。 */
+  --role: #dd7a55;
   position: relative;
   display: flex;
   align-items: center;
@@ -651,9 +654,9 @@
   /* 這個專案沒有全域 box-sizing reset；高度靠 min-height＋padding 撐，不設固定 height */
   box-sizing: border-box;
   padding: 12px 22px;
-  border: 3px solid var(--primary);
+  border: 3px solid var(--role);
   background: #fff;
-  color: var(--primary-dark);
+  color: var(--ink);
   font-size: 18px;
   font-weight: 900;
   letter-spacing: 0.5px;
@@ -666,7 +669,7 @@
 .heroRoleBtn::after {
   content: "";
   position: absolute;
-  background: var(--primary);
+  background: var(--role);
   transition: all 0.15s 0.15s ease-out;
 }
 
@@ -709,8 +712,8 @@
 
 .heroRoleBtn:hover,
 .heroRoleBtn:focus-visible {
-  background: var(--primary);
-  color: #fff;
+  background: var(--role);
+  color: var(--ink);
   transform: translate(-5px, 5px);
 }
 
