@@ -22,6 +22,7 @@ import FaqList from "@/app/_ui/FaqList";
 import styles from "./home.module.css";
 import SiteNav from "@/app/_ui/SiteNav";
 import RoleButtons from "@/app/_ui/RoleButtons";
+import WordRotator from "@/app/_ui/WordRotator";
 import ServiceCarousel from "@/app/_ui/ServiceCarousel";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SectionWave from "@/app/_ui/SectionWave";
@@ -145,6 +146,15 @@ const SERVICES: Service[] = [
 /* hero 三顆按鈕底下的「我是屋主／我是買方」兩顆分流按鈕：字、圖示、目的地都在 config/roles.ts（ROLE_LIST），
    連進去的 /owner、/buyer 頁面也讀同一份。2026-10-26 系統擁有者：「在紅框處做兩個按鈕，我是屋主 / 我是買方」，
    同日指定兩頁各放兩顆工具按鈕（見 roles.ts 檔頭）。 */
+
+/**
+ * 首頁大標「房產找瑋凱 ○○○○○」後面輪播的詞（2026-12-07）。
+ * 第一個一定是「安心不踩雷」—— 那是他的招牌標語，伺服器渲染、搜尋引擎與讀屏讀到的都是這一個。
+ * 後面三個是做動態時補的（他只指定了效果、沒給詞），他還沒逐一點頭，要換直接改這裡。
+ * ⚠️ 都是五個字：遮罩寬度照最長的詞，長短不一會讓短的那個右邊空一塊。
+ * ⚠️ 不動產廣告用語：不寫「保證」「一定」「最」「第一」。
+ */
+const HERO_WORDS = ["安心不踩雷", "買賣都放心", "行情講明白", "稅費算清楚"] as const;
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -317,7 +327,8 @@ export default async function HomePage() {
           <div className={styles.heroInner}>
             <div>
               <h1 className={styles.heroTitle}>
-                <span>房產找瑋凱</span> <span className={styles.accent}>安心不踩雷</span>
+                {/* 2026-12-07 後面那個詞改成遮罩換詞（_ui/WordRotator.tsx），詞在上面的 HERO_WORDS */}
+                <span>房產找瑋凱</span> <WordRotator words={HERO_WORDS} className={styles.accent} />
               </h1>
               <p className={styles.heroRole}>
                 {/* 太平洋房屋 logo。owner.ts 的 companyLogo 沒填就整個不出現，不會破圖 */}
