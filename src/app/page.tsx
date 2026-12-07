@@ -22,6 +22,7 @@ import FaqList from "@/app/_ui/FaqList";
 import styles from "./home.module.css";
 import SiteNav from "@/app/_ui/SiteNav";
 import RoleButtons from "@/app/_ui/RoleButtons";
+import ServiceCarousel from "@/app/_ui/ServiceCarousel";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SectionWave from "@/app/_ui/SectionWave";
 import HomePopups from "@/app/_ui/HomePopups";
@@ -531,31 +532,11 @@ export default async function HomePage() {
             <h2 className={styles.sectionTitle}>服務項目</h2>
             <p className={styles.sectionDesc}>用專業守護每份託付・與您一起安心成家</p>
           </div>
-          <div className={styles.container}>
-            <div className={styles.serviceGrid}>
-              {SERVICES.map((service) => (
-                <div key={service.title} className={styles.serviceCard}>
-                  <div className={styles.serviceIcon}>{service.icon}</div>
-                  <h3>{service.title}</h3>
-                  <p>{service.desc}</p>
-                  {/* 有 links 的卡（目前只有買賣／租賃）在說明下面放流程入口。
-                      ⚠️ 不能學 TOOLS 寫 `"links" in service`：TS 推陣列字面值時會把別張卡
-                      補成 `links?: undefined`，`in` 收不窄、.map 會報「可能是 undefined」。
-                      用真值判斷才收得到陣列。 */}
-                  {service.links ? (
-                    <div className={styles.serviceLinks}>
-                      {service.links.map((l) => (
-                        <Link key={l.href} className={styles.serviceLink} href={l.href}>
-                          {l.label} →
-                        </Link>
-                      ))}
-                    </div>
-                  ) : null}
-                  <span className={styles.tag}>{service.tag}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* 2026-12-07 改成焦點卡片輪播（_ui/ServiceCarousel.tsx）。刻意放在 .container 外面：兩側的卡片要一路淡到螢幕邊緣。
+              只傳圖示／標題／說明／英文標籤 —— links 自 10-20 起沒有卡在用，輪播也沒畫它。 */}
+          <ServiceCarousel
+            items={SERVICES.map((sv) => ({ icon: sv.icon, title: sv.title, desc: sv.desc, tag: sv.tag }))}
+          />
         </section>
 
         {/* ---------------- 免費小工具（入口） ----------------

@@ -1,0 +1,195 @@
+/* 首頁「服務項目」焦點卡片輪播（_ui/ServiceCarousel.tsx）。
+   顏色全部吃首頁的變數（--primary、--accent-soft、--line-warm…，定義在 home.module.css 最上面），不另外指定色碼。
+   這個專案沒有全域 box-sizing reset，有邊框又設寬度的都自己寫。 */
+
+.wrap {
+  /* 卡片寬與相鄰兩張的中心距。手機在下面的 media query 改 */
+  --w: 380px;
+  --step: 356px;
+  position: relative;
+  /* 兩側的卡片會超出畫面，橫向一定要切掉，不然整頁出現橫向捲軸 */
+  overflow: hidden;
+  /* 上下留空間給陰影，才不會被 overflow 切掉 */
+  padding: 14px 0 6px;
+}
+
+.stage {
+  position: relative;
+  height: 316px;
+  /* 手機左右滑交給我們，上下捲動留給頁面 */
+  touch-action: pan-y;
+}
+
+.card {
+  box-sizing: border-box;
+  position: absolute;
+  top: 8px;
+  bottom: 28px;
+  left: 50%;
+  width: var(--w);
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--line-warm);
+  border-radius: var(--radius);
+  padding: 30px 26px;
+  box-shadow: var(--shadow);
+  /* --d＝與目前這張的距離（-2…2），由元件寫進來 */
+  transform: translateX(calc(-50% + var(--d) * var(--step))) scale(var(--s));
+  opacity: var(--o);
+  transition:
+    transform 0.6s ease-in-out,
+    opacity 0.6s ease-in-out,
+    border-color 0.6s ease-in-out;
+  user-select: none;
+}
+
+/* 繞到另一頭的那張不滑（見元件檔頭） */
+.noSlide {
+  transition: none;
+}
+
+.card[data-abs="0"] {
+  --s: 1;
+  --o: 1;
+  z-index: 3;
+  border-color: var(--primary);
+}
+
+.card[data-abs="1"] {
+  --s: 0.82;
+  --o: 0.55;
+  z-index: 2;
+  cursor: pointer;
+}
+
+.card[data-abs="2"] {
+  --s: 0.66;
+  --o: 0.22;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.card[data-abs="3"] {
+  --s: 0.5;
+  --o: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+  flex: none;
+}
+
+.card h3 {
+  font-size: 19px;
+  font-weight: 800;
+  margin: 0 0 10px;
+}
+
+.card p {
+  font-size: 14.5px;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.tag {
+  margin-top: auto;
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+  background: var(--accent-soft);
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+/* ---------- 箭頭＋圓點 ---------- */
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.arrow {
+  box-sizing: border-box;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: #fff;
+  color: var(--primary-dark);
+  font-size: 24px;
+  line-height: 1;
+  padding: 0 0 3px;
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.arrow:hover,
+.arrow:focus-visible {
+  background: var(--primary);
+  color: #fff;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 圓點本身只有 8px，按得到的範圍靠上下 padding 撐到 24px 高 */
+.dot {
+  box-sizing: content-box;
+  width: 8px;
+  height: 8px;
+  padding: 8px 0;
+  border: 0;
+  background: var(--line);
+  background-clip: content-box;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    width 0.6s ease-in-out,
+    background-color 0.6s ease-in-out;
+}
+
+.dotOn {
+  width: 28px;
+  background-color: var(--primary);
+}
+
+@media (max-width: 860px) {
+  .wrap {
+    --w: min(78vw, 340px);
+    --step: min(66vw, 290px);
+  }
+
+  .stage {
+    height: 336px;
+  }
+
+  .card {
+    padding: 26px 22px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .dot {
+    transition: none;
+  }
+}
