@@ -21,7 +21,7 @@ import { TRACK_RECORD_TAG } from "@/lib/track-record";
 /**
  * 他在成交紀錄填的社區名（不帶建商的口語寫法）→ 建案總表的 id。
  *
- * 2026-12-08 他一個一個確認的：柏斯市＝佳福柏斯市、好好窩＝和築好好窩、隱富＝采磐隱富、藏富＝采磐藏富。
+ * 2026-12-08 他一個一個確認的：柏斯市＝佳福柏斯市、好好窩＝和築好好窩、隱富＝采磐隱富、藏富＝采磐藏富、時間之旅＝時間之旅透天區。
  * 🔴 **只收他點過頭的**，不要自己看名字像就加（「藏富」另有一案金邦藏富在清水）。
  * 🔴 刻意放這裡、不寫進建案的 `aliases`：aliases 會被在售物件對照、行情比對拿去比標題，
  *    「藏富」「隱富」這種短字進去會把別案的物件掛錯；這張表只影響 /deals 卡片連不連地圖。
@@ -31,6 +31,8 @@ const DEAL_COMMUNITY_TO_PROJECT: Record<string, string> = {
   好好窩: "hezhu-haohaowo",
   隱富: "caipan-yinfu",
   藏富: "caipan-cangfu",
+  // 時間之旅在建案總表有華廈區、透天區兩案；他成交的那戶是透天區
+  時間之旅: "shijian-zhilv-toutian",
 };
 
 const LOOKUP = (() => {
@@ -62,7 +64,7 @@ const loadCached = unstable_cache(
     }
     return out;
   },
-  ["public-deals-v2"],
+  ["public-deals-v3"],
   { revalidate: 3600, tags: [TRACK_RECORD_TAG] },
 );
 
