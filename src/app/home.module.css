@@ -2042,7 +2042,12 @@
    --sage 是從他的圖上取的鼠尾草綠（標籤底色），只有這一塊用。 */
 .banner {
   --sage: #838f7f;
-  background: #FFFAF4;
+  /* 2026-12-08 他看過線上：「圖片的底色跟網頁直接融合，不要有分層的感覺」。
+     → 這一區的底色改成圖本身的米色（從圖上取的），圖不再是圓角卡片＋陰影，
+       四邊用同色漸層蓋過去（.bannerArt::before）淡進底色。改底色這裡一個變數就好。 */
+  --banner-bg: #f8f4f0;
+  --banner-bg-0: rgba(248, 244, 240, 0);
+  background: var(--banner-bg);
   color: var(--ink);
   padding: 28px 20px 84px;
   overflow: hidden;
@@ -2054,10 +2059,22 @@
 }
 
 .bannerArt {
+  position: relative;
   line-height: 0;
-  border-radius: 20px;
-  overflow: hidden;
-  box-shadow: var(--shadow);
+}
+
+/* 四邊淡進底色。上下各吃 9%：圖上的字從 11% 開始、到 86% 結束，漸層不會洗到字 */
+.bannerArt::before {
+  content: "";
+  position: absolute;
+  /* 往外多蓋 1px：剛好貼齊的話圖的最外一圈像素會露出一條細線 */
+  inset: -1px;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 9%),
+    linear-gradient(to top, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 9%),
+    linear-gradient(to right, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 7%),
+    linear-gradient(to left, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 7%);
 }
 
 .bannerArtImg {
@@ -2086,10 +2103,18 @@
 
 @media (max-width: 860px) {
   .banner {
-    padding: 16px 16px 72px;
+    padding: 8px 16px 72px;
   }
-  .bannerArt {
-    border-radius: 18px;
+  .bannerCopy {
+    margin-top: -10px;
+  }
+  /* 手機那張是照片，邊緣淡得寬一點才融得進去 */
+  .bannerArt::before {
+    background:
+      linear-gradient(to bottom, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 14%),
+      linear-gradient(to top, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 22%),
+      linear-gradient(to right, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 12%),
+      linear-gradient(to left, var(--banner-bg) 0%, var(--banner-bg) 2%, var(--banner-bg-0) 12%);
   }
   .bannerCopy {
     display: flex;
