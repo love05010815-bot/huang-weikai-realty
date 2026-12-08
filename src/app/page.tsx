@@ -141,6 +141,15 @@ const SERVICES: Service[] = [
   },
 ];
 
+/* 品牌 banner 手機版的四項服務 —— 字照 public/banner-wide.jpg 右半畫的那四個圖示寫（手機把圖的右半切掉，改用這排真的字）。
+   path 是 24×24 的線條圖示。換圖時這裡要跟著對。 */
+const BANNER_SERVICES = [
+  { title: "買賣房屋", sub: "實現成家夢想", path: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5" },
+  { title: "租屋服務", sub: "安心找到好屋", path: "M8 18.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM10.6 12.4 19.5 3.5M16 7l2.5 2.5M13.5 9.5l2 2" },
+  { title: "稅費諮詢", sub: "專業規劃節稅", path: "M7 3.5h7l4 4V20.5H7zM14 3.5v4h4M10 12h5M10 15.5h5" },
+  { title: "全程陪伴", sub: "協助完成需求", path: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 11a2.5 2.5 0 1 0 0-5M17 14.7c2 .5 3.5 2.2 3.5 4.8" },
+] as const;
+
 /* 免費小工具的清單（TOOLS）跟房屋地產資訊網（INFO_SITES）2026-11-11 搬到 config/tools.ts ——
    首頁只放入口，完整的卡片、免責、政府網站都在 /tools 分頁。新增工具去那個檔改，這裡會跟著變。 */
 
@@ -295,6 +304,23 @@ export default async function HomePage() {
               <p className={styles.bannerLead}>
                 沙鹿・梧棲・清水・龍井｜買房、賣房、資金配置、稅費，一次幫你規劃到位。
               </p>
+              {/* 手機專用的四項服務（860px 以下才出現）。2026-12-08 系統擁有者：「手機呈現會卡到兩邊的圖片，
+                  重新設計適合手機觀看的樣子」—— 寬圖在手機只留左半（一家人＋那句話，剛好切在圖示前面），
+                  圖上右半畫的四個圖示改成這一排真的字，手機上才看得清楚。字照圖上的寫。
+                  圖上那顆黃按鈕本來就不能點，手機不重做（下面 hero 就有預約與分流按鈕）。 */}
+              <ul className={styles.bannerServices} aria-label="服務項目">
+                {BANNER_SERVICES.map((sv) => (
+                  <li key={sv.title}>
+                    <span className={styles.bannerServiceIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={sv.path} />
+                      </svg>
+                    </span>
+                    <strong>{sv.title}</strong>
+                    <small>{sv.sub}</small>
+                  </li>
+                ))}
+              </ul>
               {/* 社群藥丸（FB／IG／YT／TikTok）。文案在 SocialLinks.tsx、網址在 owner.ts，這裡只管位置。
                   所有寬度都在第一屏：桌機在圖的正上方靠右，860px 以下置中。 */}
               <div className={styles.bannerSocial}>

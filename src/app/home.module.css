@@ -2096,6 +2096,55 @@
   margin: 0;
 }
 
+/* 手機專用的四項服務（桌機不顯示 —— 桌機看得到圖上畫的那四個圖示）。860px 以下在下面的 media query 打開 */
+.bannerServices {
+  display: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 440px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bannerServices li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bannerServiceIcon {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  color: var(--primary-dark);
+}
+
+.bannerServices strong {
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.bannerServices small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* 寬圖；::before 是三道同底色的漸層（上、左、右），把圖的邊緣融進 #FFFAF4。
    line-height 0 免得 img 底下多出一條基線空隙。 */
 .bannerArt {
@@ -2144,10 +2193,17 @@
   .bannerArt::before {
     background: linear-gradient(to bottom, #FFFAF4 0%, rgba(255, 250, 244, 0.45) 6%, rgba(255, 250, 244, 0) 13%);
   }
+  /* 2026-12-08 他回報「手機會卡到兩邊的圖片」：原本固定 200px 高、對準 22%，一家人左邊被切、
+     右邊的圖示切到一半。改成只留圖的左 55%（一家人＋那句話完整，剛好切在四個圖示前面），
+     高度跟著寬度等比，任何手機寬度切的位置都一樣。右半的四個圖示改用上面的 .bannerServices。 */
   .bannerArtImg {
-    height: 200px;
+    height: auto;
+    aspect-ratio: 2.25;
     object-fit: cover;
-    object-position: 22% center;
+    object-position: left center;
+  }
+  .bannerServices {
+    display: grid;
   }
 }
 
