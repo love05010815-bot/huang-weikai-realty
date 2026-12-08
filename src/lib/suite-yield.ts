@@ -9,7 +9,9 @@
  * 規則：
  *  - 租金單位「元／月」、開價單位「萬」。
  *  - **淨投報率 ＝（每年租金收入 − 每年雜支合計）÷ 開價**（2026-12-08 他點頭加的）。
- *    雜支一項一列：名稱、金額（元）、每月或每年；每月的 × 12 換成每年。
+ *    雜支一項一列：名稱、金額（元）、週期（每間／每月／每年）；每月的 × 12 換成每年。
+ *    **「每間」＝每間套房每月這麼多**（他 2026-12-08 要求加的，例：每間網路 200）→ 金額 × 間數 × 12。
+ *    間數＝表上列出來的房間數（含空房，跟紙上「共 N 間」同一個數字），不是有租金的間數。
  *    **只扣有列金額的那幾項**；一項都沒列 → 淨投報率是 null、紙上不印那一列（不印成跟毛投報率一樣的數字）。
  *    文字備註照舊只印不算。雜支金額看不懂同樣不猜、當 0 並回報是哪一項。
  *  - 租金空白的房間（空房）算 0，但仍列在表上、也算進「共幾間」。
@@ -21,7 +23,7 @@
 
 export type YieldRoom = { id: string; name: string; rent: string; note: string };
 
-export type YieldExpense = { id: string; name: string; amount: string; per: "month" | "year" };
+export type YieldExpense = { id: string; name: string; amount: string; per: "room" | "month" | "year" };
 
 export type YieldSheet = {
   id: string;
@@ -94,11 +96,19 @@ export type YieldResult = {
 };
 
 /** 一項雜支換成每年多少元；空白是 0、看不懂是 null。 */
-export function expenseAnnualOf(e: Pick<YieldExpense, "amount" | "per">): number | null {
+export function expenseAnnualOf(e: Pick<YieldExpense, "amount" | "per">, roomCount: number): number | null {
   const { value } = parseAmount(e.amount);
   if (value == null) return null;
+  if (e.per === "room") return value * roomCount * 12;
   return e.per === "month" ? value * 12 : value;
 }
+
+/** 會列在紙上的房間：名稱、租金、備註只要有一樣有字。紙上的「共 N 間」與「每間」雜支都用這個數。 */
+export function listedRooms(rooms: YieldRoom[]): YieldRoom[] {
+  return rooms.filter((r) => r.name.trim() !== "" || r.rent.trim() !== "" || r.note.trim() !== "");
+}
+
+export const PER_LABEL: Record<YieldExpense["per"], string> = { room: "每間／月", month: "每月", year: "每年" };
 
 export function calcYield(sheet: Pick<YieldSheet, "rooms" | "price"> & { expenses?: YieldExpense[] }): YieldResult {
   let monthly = 0;
@@ -117,11 +127,12 @@ export function calcYield(sheet: Pick<YieldSheet, "rooms" | "price"> & { expense
   const p = parseAmount(sheet.price);
   const priceWan = p.value != null && p.value > 0 ? p.value : null;
   const yieldPct = priceWan != null && monthly > 0 ? (annual / (priceWan * 10000)) * 100 : null;
+  const roomCount = listedRooms(sheet.rooms).length;
   let expenseAnnual = 0;
   let expenseCount = 0;
   const badExpenseIds: string[] = [];
   for (const e of sheet.expenses ?? []) {
-    const y = expenseAnnualOf(e);
+    const y = expenseAnnualOf(e, roomCount);
     if (y == null) {
       badExpenseIds.push(e.id);
       continue;
@@ -137,7 +148,7 @@ export function calcYield(sheet: Pick<YieldSheet, "rooms" | "price"> & { expense
     netAnnual,
     netYieldPct,
     badExpenseIds,
-    roomCount: sheet.rooms.length,
+    roomCount,
     rentedCount,
     monthly,
     annual,
@@ -228,7 +239,7 @@ export function reviveStore(raw: unknown, now: Date = new Date()): YieldStore {
         ? s.expenses
             .slice(0, MAX_EXPENSES)
             .filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
-            .map((e) => ({ id: str(e.id) || newId("e"), name: str(e.name), amount: str(e.amount), per: e.per === "year" ? "year" : "month" }))
+            .map((e) => ({ id: str(e.id) || newId("e"), name: str(e.name), amount: str(e.amount), per: e.per === "year" ? "year" : e.per === "room" ? "room" : "month" }))
         : [];
       sheets.push({
         id,

@@ -185,7 +185,7 @@
 
 /* ---- 雜支費用（2026-12-08 加淨投報率） ---- */
 .expAmount { flex: 0 0 104px; width: 104px; text-align: right; }
-.expPer { flex: 0 0 78px; width: 78px; padding-left: 6px; padding-right: 4px; }
+.expPer { flex: 0 0 84px; width: 84px; padding-left: 6px; padding-right: 4px; }
 .resultNum + .resultSub + .resultLabel { margin-top: 8px; }
 /* 紙上：雜支表接在投報率那一列下面，上緣那條線由前一列的 border-bottom 給；小表不拆頁 */
 .noteBox { min-height: 22mm; }
@@ -235,3 +235,5 @@
 @media print {
   @page { size: A4 portrait; margin: 10mm 12mm; }
 }
+/* 開價：他 2026-12-08 指定紅字粗體 */
+.priceVal { color: #c81e1e; font-weight: 700; font-size: 13pt; }

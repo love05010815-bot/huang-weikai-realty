@@ -7,6 +7,7 @@ import {
   cloneSheet,
   emptySheet,
   expenseAnnualOf,
+  listedRooms,
   fmtInt,
   fmtPct,
   fmtWan,
@@ -142,7 +143,7 @@ t("淨投報率＝（年租金 − 每年雜支）÷ 開價；每月的雜支 ×
   assert.equal(r.netAnnual, 783600);
   assert.equal(fmtPct(r.yieldPct), "4.12");
   assert.equal(fmtPct(r.netYieldPct), "3.96");
-  assert.equal(expenseAnnualOf(expenses[0]), 14400);
+  assert.equal(expenseAnnualOf(expenses[0], 8), 14400);
 });
 
 t("沒列任何雜支金額 → 淨投報率 null（不印成跟投報率一樣的數字）", () => {
@@ -175,6 +176,17 @@ t("舊資料沒有 expenses 欄位 → 補成空陣列；per 不認得的當每�
   const c = cloneSheet(st.sheets[1]);
   assert.notEqual(c.expenses[0].id, st.sheets[1].expenses[0].id);
   assert.deepEqual(emptySheet().expenses, []);
+});
+
+t("雜支「每間」＝金額 × 表上列的間數 × 12（含空房、不含整列空白的）", () => {
+  const rs = [...rooms("8000", "", "8000"), { id: "x", name: " ", rent: "", note: "" }];
+  assert.equal(listedRooms(rs).length, 3);
+  const r = calcYield({ rooms: rs, price: "1000", expenses: [{ id: "e", name: "網路", amount: "200", per: "room" }] });
+  assert.equal(r.roomCount, 3);
+  assert.equal(r.expenseAnnual, 7200);
+  assert.equal(expenseAnnualOf({ amount: "200", per: "room" }, 9), 21600);
+  assert.equal(expenseAnnualOf({ amount: "200", per: "room" }, 0), 0);
+  assert.equal(reviveStore({ sheets: [{ id: "a", rooms: [], expenses: [{ amount: "1", per: "room" }] }] }).sheets[0].expenses[0].per, "room");
 });
 
 console.log(`\ncheck:yield 全部通過（${n} 項）`);

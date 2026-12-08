@@ -20,6 +20,8 @@ import {
   emptyExpense,
   emptyRoom,
   expenseAnnualOf,
+  listedRooms,
+  PER_LABEL,
   type YieldExpense,
   emptySheet,
   fmtInt,
@@ -118,7 +120,7 @@ export default function YieldManager() {
 
   const full = store.sheets.length >= MAX_SHEETS;
   const printExpenses = sheet.expenses.filter((e) => e.name.trim() || e.amount.trim());
-  const printRooms =sheet.rooms.filter((r) => r.name.trim() || r.rent.trim() || r.note.trim());
+  const printRooms = listedRooms(sheet.rooms);
 
   return (
     <div className={styles.wrap}>
@@ -255,7 +257,7 @@ export default function YieldManager() {
             ④ 雜支費用 <span className={styles.count}>每年合計 {fmtInt(result.expenseAnnual)} 元</span>
           </h2>
           <p className={styles.hint} style={{ marginTop: 0 }}>
-            一項一列，選每月或每年。<b>有填金額的才會從淨投報率扣掉</b>；一項都沒填，紙上就只印投報率。
+            一項一列，選每間、每月或每年。「每間」是每間套房每月的金額，會自動乘上間數。<b>有填金額的才會從淨投報率扣掉</b>；一項都沒填，紙上就只印投報率。
           </p>
           {sheet.expenses.map((exp, i) => {
             const isBad = badExp.has(exp.id);
@@ -281,9 +283,10 @@ export default function YieldManager() {
                   <select
                     className={`${styles.input} ${styles.expPer}`}
                     value={exp.per}
-                    onChange={(e) => patchExpense(exp.id, { per: e.target.value === "year" ? "year" : "month" })}
-                    aria-label={`${exp.name || `第 ${i + 1} 項雜支`} 是每月還是每年`}
+                    onChange={(e) => patchExpense(exp.id, { per: e.target.value === "year" ? "year" : e.target.value === "room" ? "room" : "month" })}
+                    aria-label={`${exp.name || `第 ${i + 1} 項雜支`} 的週期`}
                   >
+                    <option value="room">每間</option>
                     <option value="month">每月</option>
                     <option value="year">每年</option>
                   </select>
@@ -423,7 +426,7 @@ export default function YieldManager() {
             <div className={styles.calc}>
               <div className={styles.calcRow}>
                 <span className={styles.calcKey}>開　　價</span>
-                <span className={styles.calcVal}>{result.priceWan != null ? `${fmtWan(result.priceWan)} 萬元` : ""}</span>
+                <span className={`${styles.calcVal} ${styles.priceVal}`}>{result.priceWan != null ? `${fmtWan(result.priceWan)} 萬元` : ""}</span>
               </div>
               <div className={styles.calcRow}>
                 <span className={styles.calcKey}>每年租金收入</span>
@@ -457,9 +460,9 @@ export default function YieldManager() {
               <>
                 <table className={`${styles.rooms} ${styles.expTable}`}>
                   <colgroup>
-                    <col style={{ width: "32%" }} />
-                    <col style={{ width: "22%" }} />
-                    <col style={{ width: "16%" }} />
+                    <col style={{ width: "28%" }} />
+                    <col style={{ width: "20%" }} />
+                    <col style={{ width: "24%" }} />
                     <col />
                   </colgroup>
                   <thead>
@@ -473,12 +476,12 @@ export default function YieldManager() {
                   <tbody>
                     {printExpenses.map((exp) => {
                       const amt = parseAmount(exp.amount);
-                      const y = expenseAnnualOf(exp);
+                      const y = expenseAnnualOf(exp, result.roomCount);
                       return (
                         <tr key={exp.id}>
                           <td>{exp.name.trim()}</td>
                           <td className={styles.tdNum}>{amt.value != null && !amt.blank ? fmtInt(amt.value) : ""}</td>
-                          <td>{exp.per === "year" ? "每年" : "每月"}</td>
+                          <td>{exp.per === "room" ? `${PER_LABEL.room} × ${result.roomCount} 間` : PER_LABEL[exp.per]}</td>
                           <td className={styles.tdNum}>{y != null && !amt.blank ? fmtInt(y) : ""}</td>
                         </tr>
                       );
