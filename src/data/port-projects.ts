@@ -468,7 +468,8 @@ export const PROJECTS: Project[] = [
   },
 
   // ───── 佳福建設 ─────
-  { id: "jiafu-bosishi", name: "佳福柏斯市", builder: "佳福建設", area: "梧棲市區", status: "completed", completion: "2024", units: 301, sources: ["owner"] },
+  // aliases「柏斯市」：他在成交紀錄填的是不帶建商的寫法，2026-12-08 他確認就是這一案（/deals 卡片才連得到地圖）
+  { id: "jiafu-bosishi", name: "佳福柏斯市", aliases: ["柏斯市"], builder: "佳福建設", area: "梧棲市區", status: "completed", completion: "2024", units: 301, sources: ["owner"] },
 
   // ───── 佳鋐建設（寶佳機構） ─────
   { id: "jiahong-lewan", name: "佳鋐樂灣", builder: "佳鋐建設", area: "梧棲市區", status: "completed", completion: "2018", units: 144, sources: ["owner"] },
