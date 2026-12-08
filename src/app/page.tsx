@@ -10,6 +10,7 @@ import { HOME_FEATURED_COUNT } from "@/config/listings";
 import { ROLE_LIST } from "@/config/roles";
 // 免費小工具的七顆連結（首頁只放入口，完整卡片在 /tools；清單跟那頁共用這一份）
 import { TOOLS } from "@/config/tools";
+import ToolDock from "@/app/_ui/ToolDock";
 import { getPublicListings, sortByPrice } from "@/lib/listings";
 import { getPublicVideos, CATEGORY_META } from "@/lib/videos";
 import { getDistrictStats, latestSuccessfulSync } from "@/lib/lvr";
@@ -565,13 +566,9 @@ export default async function HomePage() {
               房地合一稅、房貸月付金、租金補貼、學區、坪數、行情，買賣房子會算到的都在站上；
               另外整理了五個政府查詢系統的連結。
             </p>
-            <div className={styles.toolChips}>
-              {TOOLS.map((tool) => (
-                <Link key={tool.title} className={styles.toolChip} href={tool.href}>
-                  <span aria-hidden="true">{tool.icon}</span> {tool.title}
-                </Link>
-              ))}
-            </div>
+            {/* 2026-12-08 系統擁有者指定改成「Dock 放大選單」：原本是一排藥丸（.toolChips，樣式還留著沒人用）。
+                手機沒有游標，那裡是 5 顆一列的格子。見 _ui/ToolDock.tsx。 */}
+            <ToolDock items={TOOLS.map((t) => ({ href: t.href, icon: t.icon, title: t.title, short: t.short }))} />
             <Link className={`${styles.btn} ${styles.btnPrimary}`} href="/tools">
               看全部免費小工具 →
             </Link>
