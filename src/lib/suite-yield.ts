@@ -8,8 +8,10 @@
  *
  * 規則：
  *  - 租金單位「元／月」、開價單位「萬」。
- *  - **雜支不進算式**：他說備註是拿來「註記雜支費用明細」的，所以這裡算的是沒扣任何支出的毛投報率，
- *    紙上的小字也照實寫「未扣除」。要改成扣掉雜支的淨投報率，得先問他雜支怎麼算（月／年、哪幾項）。
+ *  - **淨投報率 ＝（每年租金收入 − 每年雜支合計）÷ 開價**（2026-12-08 他點頭加的）。
+ *    雜支一項一列：名稱、金額（元）、每月或每年；每月的 × 12 換成每年。
+ *    **只扣有列金額的那幾項**；一項都沒列 → 淨投報率是 null、紙上不印那一列（不印成跟毛投報率一樣的數字）。
+ *    文字備註照舊只印不算。雜支金額看不懂同樣不猜、當 0 並回報是哪一項。
  *  - 租金空白的房間（空房）算 0，但仍列在表上、也算進「共幾間」。
  *  - 金額打了卻看不懂（例如「八千」）→ 不猜，那一間當 0 並回報是哪一間，畫面在那一列標出來。
  *  - 開價沒填或 0 → 投報率是 null（畫面印「—」），不印 0% 也不印 Infinity。
@@ -19,6 +21,8 @@
 
 export type YieldRoom = { id: string; name: string; rent: string; note: string };
 
+export type YieldExpense = { id: string; name: string; amount: string; per: "month" | "year" };
+
 export type YieldSheet = {
   id: string;
   /** 案名（印在紙上，也是 PDF 檔名） */
@@ -27,7 +31,9 @@ export type YieldSheet = {
   /** 開價，單位萬，使用者打的原字串 */
   price: string;
   rooms: YieldRoom[];
-  /** 整張表的備註（雜支費用明細） */
+  /** 雜支：有列金額的會從淨投報率扣掉 */
+  expenses: YieldExpense[];
+  /** 整張表的文字備註（只印不算） */
   note: string;
   /** 製表日期，印在紙上，可以自己改 */
   date: string;
@@ -38,6 +44,7 @@ export type YieldStore = { sheets: YieldSheet[]; currentId: string };
 
 export const MAX_SHEETS = 200;
 export const MAX_ROOMS = 60;
+export const MAX_EXPENSES = 30;
 
 let seq = 0;
 export function newId(prefix: string): string {
@@ -74,9 +81,26 @@ export type YieldResult = {
   badRentIds: string[];
   /** 開價打了但看不懂 */
   badPrice: boolean;
+  /** 每年雜支合計（元）；每月的已 × 12 */
+  expenseAnnual: number;
+  /** 有金額（大於 0）的雜支項數 */
+  expenseCount: number;
+  /** 每年租金收入 − 每年雜支 */
+  netAnnual: number;
+  /** 淨投報率（％）；沒列任何雜支金額、或毛投報率算不出來時是 null */
+  netYieldPct: number | null;
+  /** 金額看不懂的雜支 id */
+  badExpenseIds: string[];
 };
 
-export function calcYield(sheet: Pick<YieldSheet, "rooms" | "price">): YieldResult {
+/** 一項雜支換成每年多少元；空白是 0、看不懂是 null。 */
+export function expenseAnnualOf(e: Pick<YieldExpense, "amount" | "per">): number | null {
+  const { value } = parseAmount(e.amount);
+  if (value == null) return null;
+  return e.per === "month" ? value * 12 : value;
+}
+
+export function calcYield(sheet: Pick<YieldSheet, "rooms" | "price"> & { expenses?: YieldExpense[] }): YieldResult {
   let monthly = 0;
   let rentedCount = 0;
   const badRentIds: string[] = [];
@@ -93,7 +117,26 @@ export function calcYield(sheet: Pick<YieldSheet, "rooms" | "price">): YieldResu
   const p = parseAmount(sheet.price);
   const priceWan = p.value != null && p.value > 0 ? p.value : null;
   const yieldPct = priceWan != null && monthly > 0 ? (annual / (priceWan * 10000)) * 100 : null;
+  let expenseAnnual = 0;
+  let expenseCount = 0;
+  const badExpenseIds: string[] = [];
+  for (const e of sheet.expenses ?? []) {
+    const y = expenseAnnualOf(e);
+    if (y == null) {
+      badExpenseIds.push(e.id);
+      continue;
+    }
+    if (y > 0) expenseCount += 1;
+    expenseAnnual += y;
+  }
+  const netAnnual = annual - expenseAnnual;
+  const netYieldPct = yieldPct != null && priceWan != null && expenseCount > 0 ? (netAnnual / (priceWan * 10000)) * 100 : null;
   return {
+    expenseAnnual,
+    expenseCount,
+    netAnnual,
+    netYieldPct,
+    badExpenseIds,
     roomCount: sheet.rooms.length,
     rentedCount,
     monthly,
@@ -131,6 +174,10 @@ export function emptyRoom(index: number): YieldRoom {
   return { id: newId("r"), name: `套房 ${index + 1}`, rent: "", note: "" };
 }
 
+export function emptyExpense(): YieldExpense {
+  return { id: newId("e"), name: "", amount: "", per: "month" };
+}
+
 export function emptySheet(now: Date = new Date()): YieldSheet {
   return {
     id: newId("s"),
@@ -138,6 +185,7 @@ export function emptySheet(now: Date = new Date()): YieldSheet {
     address: "",
     price: "",
     rooms: [0, 1, 2, 3, 4].map(emptyRoom),
+    expenses: [],
     note: "",
     date: rocDate(now),
     updatedAt: now.getTime(),
@@ -151,6 +199,7 @@ export function cloneSheet(src: YieldSheet, now: Date = new Date()): YieldSheet 
     id: newId("s"),
     name: src.name ? `${src.name}（複製）` : "",
     rooms: src.rooms.map((r) => ({ ...r, id: newId("r") })),
+    expenses: src.expenses.map((e) => ({ ...e, id: newId("e") })),
     updatedAt: now.getTime(),
   };
 }
@@ -174,12 +223,20 @@ export function reviveStore(raw: unknown, now: Date = new Date()): YieldStore {
             .filter((r): r is Record<string, unknown> => !!r && typeof r === "object")
             .map((r) => ({ id: str(r.id) || newId("r"), name: str(r.name), rent: str(r.rent), note: str(r.note) }))
         : [];
+      // 2026-12-08 以前存的表沒有 expenses 欄位 → 補成空的
+      const expenses: YieldExpense[] = Array.isArray(s.expenses)
+        ? s.expenses
+            .slice(0, MAX_EXPENSES)
+            .filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
+            .map((e) => ({ id: str(e.id) || newId("e"), name: str(e.name), amount: str(e.amount), per: e.per === "year" ? "year" : "month" }))
+        : [];
       sheets.push({
         id,
         name: str(s.name),
         address: str(s.address),
         price: str(s.price),
         rooms,
+        expenses,
         note: str(s.note),
         date: str(s.date),
         updatedAt: typeof s.updatedAt === "number" && Number.isFinite(s.updatedAt) ? s.updatedAt : now.getTime(),

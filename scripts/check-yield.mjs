@@ -6,6 +6,7 @@ import {
   calcYield,
   cloneSheet,
   emptySheet,
+  expenseAnnualOf,
   fmtInt,
   fmtPct,
   fmtWan,
@@ -128,6 +129,52 @@ t("讀回：欄位缺的補空字串、currentId 不存在就指到第一張、�
   assert.deepEqual(st.sheets[0].rooms, [{ id: "r", name: "1F", rent: "8000", note: "" }]);
   assert.notEqual(st.sheets[1].id, "a");
   assert.deepEqual(st.sheets[1].rooms, []);
+});
+
+t("淨投報率＝（年租金 − 每年雜支）÷ 開價；每月的雜支 × 12", () => {
+  const expenses = [
+    { id: "e1", name: "公共電費", amount: "1,200", per: "month" },
+    { id: "e2", name: "稅", amount: "18000", per: "year" },
+  ];
+  const r = calcYield({ rooms: rooms(...Array(8).fill("8500")), price: "1980", expenses });
+  assert.equal(r.expenseAnnual, 32400);
+  assert.equal(r.expenseCount, 2);
+  assert.equal(r.netAnnual, 783600);
+  assert.equal(fmtPct(r.yieldPct), "4.12");
+  assert.equal(fmtPct(r.netYieldPct), "3.96");
+  assert.equal(expenseAnnualOf(expenses[0]), 14400);
+});
+
+t("沒列任何雜支金額 → 淨投報率 null（不印成跟投報率一樣的數字）", () => {
+  assert.equal(calcYield({ rooms: rooms("8000"), price: "1000" }).netYieldPct, null);
+  assert.equal(calcYield({ rooms: rooms("8000"), price: "1000", expenses: [] }).netYieldPct, null);
+  const r = calcYield({ rooms: rooms("8000"), price: "1000", expenses: [{ id: "e", name: "網路", amount: "", per: "month" }] });
+  assert.equal(r.netYieldPct, null);
+  assert.equal(r.expenseCount, 0);
+});
+
+t("雜支金額看不懂不猜：當 0、回報是哪一項；雜支比租金多 → 淨投報率是負的照實印", () => {
+  const r = calcYield({
+    rooms: rooms("1000"),
+    price: "1000",
+    expenses: [
+      { id: "a", name: "x", amount: "一千", per: "month" },
+      { id: "b", name: "y", amount: "2000", per: "month" },
+    ],
+  });
+  assert.deepEqual(r.badExpenseIds, ["a"]);
+  assert.equal(r.expenseAnnual, 24000);
+  assert.equal(fmtPct(r.netYieldPct), "-0.12");
+});
+
+t("舊資料沒有 expenses 欄位 → 補成空陣列；per 不認得的當每月；複製會換新 id", () => {
+  const st = reviveStore({ sheets: [{ id: "a", rooms: [] }, { id: "b", rooms: [], expenses: [{ name: "電", amount: "100", per: "week" }, 5] }] });
+  assert.deepEqual(st.sheets[0].expenses, []);
+  assert.equal(st.sheets[1].expenses.length, 1);
+  assert.equal(st.sheets[1].expenses[0].per, "month");
+  const c = cloneSheet(st.sheets[1]);
+  assert.notEqual(c.expenses[0].id, st.sheets[1].expenses[0].id);
+  assert.deepEqual(emptySheet().expenses, []);
 });
 
 console.log(`\ncheck:yield 全部通過（${n} 項）`);

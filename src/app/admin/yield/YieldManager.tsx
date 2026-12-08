@@ -12,11 +12,15 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/app/admin/_ui/icons";
 import { OWNER } from "@/config/owner";
 import {
+  MAX_EXPENSES,
   MAX_ROOMS,
   MAX_SHEETS,
   calcYield,
   cloneSheet,
+  emptyExpense,
   emptyRoom,
+  expenseAnnualOf,
+  type YieldExpense,
   emptySheet,
   fmtInt,
   fmtPct,
@@ -69,6 +73,10 @@ export default function YieldManager() {
     );
   const setRooms = (fn: (rooms: YieldRoom[]) => YieldRoom[]) => patchSheet({ rooms: fn(sheet.rooms) });
   const patchRoom = (id: string, p: Partial<YieldRoom>) => setRooms((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const badExp = new Set(result.badExpenseIds);
+  const setExpenses = (fn: (list: YieldExpense[]) => YieldExpense[]) => patchSheet({ expenses: fn(sheet.expenses) });
+  const patchExpense = (id: string, p: Partial<YieldExpense>) =>
+    setExpenses((list) => list.map((e) => (e.id === id ? { ...e, ...p } : e)));
   const moveRoom = (idx: number, dir: -1 | 1) =>
     setRooms((rs) => {
       const to = idx + dir;
@@ -109,7 +117,8 @@ export default function YieldManager() {
   }
 
   const full = store.sheets.length >= MAX_SHEETS;
-  const printRooms = sheet.rooms.filter((r) => r.name.trim() || r.rent.trim() || r.note.trim());
+  const printExpenses = sheet.expenses.filter((e) => e.name.trim() || e.amount.trim());
+  const printRooms =sheet.rooms.filter((r) => r.name.trim() || r.rent.trim() || r.note.trim());
 
   return (
     <div className={styles.wrap}>
@@ -242,16 +251,79 @@ export default function YieldManager() {
         </section>
 
         <section className={styles.card}>
-          <h2 className={styles.h2}>④ 備註（雜支費用明細）</h2>
+          <h2 className={styles.h2}>
+            ④ 雜支費用 <span className={styles.count}>每年合計 {fmtInt(result.expenseAnnual)} 元</span>
+          </h2>
+          <p className={styles.hint} style={{ marginTop: 0 }}>
+            一項一列，選每月或每年。<b>有填金額的才會從淨投報率扣掉</b>；一項都沒填，紙上就只印投報率。
+          </p>
+          {sheet.expenses.map((exp, i) => {
+            const isBad = badExp.has(exp.id);
+            return (
+              <div key={exp.id} className={`${styles.room} ${isBad ? styles.roomBad : ""}`}>
+                <div className={styles.roomTop}>
+                  <input
+                    className={`${styles.input} ${styles.roomName}`}
+                    value={exp.name}
+                    onChange={(e) => patchExpense(exp.id, { name: e.target.value })}
+                    placeholder="項目（例：公共電費）"
+                    aria-label={`第 ${i + 1} 項雜支的名稱`}
+                  />
+                  <input
+                    className={`${styles.input} ${styles.expAmount} ${isBad ? styles.inputBad : ""}`}
+                    value={exp.amount}
+                    onChange={(e) => patchExpense(exp.id, { amount: e.target.value })}
+                    placeholder="金額（元）"
+                    inputMode="numeric"
+                    aria-label={`${exp.name || `第 ${i + 1} 項雜支`} 金額`}
+                    aria-invalid={isBad}
+                  />
+                  <select
+                    className={`${styles.input} ${styles.expPer}`}
+                    value={exp.per}
+                    onChange={(e) => patchExpense(exp.id, { per: e.target.value === "year" ? "year" : "month" })}
+                    aria-label={`${exp.name || `第 ${i + 1} 項雜支`} 是每月還是每年`}
+                  >
+                    <option value="month">每月</option>
+                    <option value="year">每年</option>
+                  </select>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    onClick={() => setExpenses((list) => list.filter((e) => e.id !== exp.id))}
+                    aria-label={`刪除 ${exp.name || "這一項"}`}
+                    title="刪除這一項"
+                  >
+                    <Icon name="close" size={15} />
+                  </button>
+                </div>
+                {isBad && <p className={styles.rowMsg} role="alert">這個金額看不懂，先當 0 算。請只打數字（例：1200）。</p>}
+              </div>
+            );
+          })}
+          <div className={styles.btnRow}>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={sheet.expenses.length >= MAX_EXPENSES}
+              onClick={() => setExpenses((list) => [...list, emptyExpense()])}
+            >
+              ＋ 加一項雜支
+            </button>
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.h2}>⑤ 備註</h2>
           <textarea
             className={`${styles.input} ${styles.noteArea}`}
             value={sheet.note}
             onChange={(e) => patchSheet({ note: e.target.value })}
-            placeholder={"一行寫一項，怎麼換行紙上就怎麼換行。例：\n公共電費 每月約 1,200 元\n網路 每月 999 元\n房屋稅＋地價稅 每年約 18,000 元"}
-            rows={6}
-            aria-label="備註（雜支費用明細）"
+            placeholder={"其他要讓客戶知道的事，怎麼換行紙上就怎麼換行。例：\n水電由房客自付（獨立電表）\n3F-B 預計 1 月出租"}
+            rows={5}
+            aria-label="備註"
           />
-          <p className={styles.hint}>這裡寫的只會照印，<b>不會從投報率裡扣掉</b>。</p>
+          <p className={styles.hint}>這裡寫的只會照印，<b>不會算進去</b>；要扣的金額請填在上面的「④ 雜支費用」。</p>
         </section>
 
         <section className={`${styles.card} ${styles.actions}`}>
@@ -265,6 +337,13 @@ export default function YieldManager() {
                   ? "填了開價就會算出來"
                   : "填了租金就會算出來"}
             </span>
+            {result.netYieldPct != null && (
+              <>
+                <span className={styles.resultLabel}>淨投報率</span>
+                <span className={styles.resultNum}>{fmtPct(result.netYieldPct)}%</span>
+                <span className={styles.resultSub}>扣掉每年雜支 {fmtInt(result.expenseAnnual)} 元之後</span>
+              </>
+            )}
           </div>
           <button type="button" className={styles.primary} onClick={doPrint}>
             <Icon name="print" size={16} /> 列印／存成 PDF
@@ -374,14 +453,77 @@ export default function YieldManager() {
               </div>
             </div>
 
+            {printExpenses.length > 0 && (
+              <>
+                <table className={styles.rooms}>
+                  <colgroup>
+                    <col style={{ width: "32%" }} />
+                    <col style={{ width: "22%" }} />
+                    <col style={{ width: "16%" }} />
+                    <col />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>雜支項目</th>
+                      <th>金額（元）</th>
+                      <th>週期</th>
+                      <th>每年小計（元）</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {printExpenses.map((exp) => {
+                      const amt = parseAmount(exp.amount);
+                      const y = expenseAnnualOf(exp);
+                      return (
+                        <tr key={exp.id}>
+                          <td>{exp.name.trim()}</td>
+                          <td className={styles.tdNum}>{amt.value != null && !amt.blank ? fmtInt(amt.value) : ""}</td>
+                          <td>{exp.per === "year" ? "每年" : "每月"}</td>
+                          <td className={styles.tdNum}>{y != null && !amt.blank ? fmtInt(y) : ""}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3} className={styles.tdSum}>每年雜支合計</td>
+                      <td className={`${styles.tdNum} ${styles.tdSum}`}>{fmtInt(result.expenseAnnual)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+                {result.netYieldPct != null && (
+                  <div className={styles.calc}>
+                    <div className={styles.calcRow}>
+                      <span className={styles.calcKey}>每年淨收入</span>
+                      <span className={styles.calcVal}>
+                        {fmtInt(result.netAnnual)} 元
+                        <span className={styles.calcHow}>
+                          （{fmtInt(result.annual)} 元 − {fmtInt(result.expenseAnnual)} 元，約 {fmtYuanAsWan(result.netAnnual)} 萬）
+                        </span>
+                      </span>
+                    </div>
+                    <div className={`${styles.calcRow} ${styles.calcMain}`}>
+                      <span className={styles.calcKey}>淨投報率</span>
+                      <span className={styles.calcVal}>
+                        <b className={styles.pct}>{fmtPct(result.netYieldPct)}%</b>
+                        <span className={styles.calcHow}>（每年淨收入 ÷ 開價）</span>
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
             <div className={styles.noteBox}>
-              <div className={styles.noteLabel}>備註（雜支費用明細）</div>
+              <div className={styles.noteLabel}>備註</div>
               <div className={styles.noteText}>{sheet.note.trim()}</div>
             </div>
 
             <div className={styles.foot}>
               <p>
-                ※ 本表依現況租金與開價試算，未扣除稅費、修繕、管理、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。
+                {result.netYieldPct != null
+                  ? "※ 本表依現況租金與開價試算；投報率未扣除任何支出，淨投報率僅扣除上表所列雜支，未含其他稅費、修繕、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。"
+                  : "※ 本表依現況租金與開價試算，未扣除稅費、修繕、管理、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。"}
               </p>
               <p>
                 {OWNER.title}　{OWNER.name}　{OWNER.phone}

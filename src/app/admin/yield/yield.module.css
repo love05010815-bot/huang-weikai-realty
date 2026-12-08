@@ -174,3 +174,16 @@
   .paper { box-shadow: none; min-height: 0; }
   .tdEmpty { color: transparent; }
 }
+
+/* ---- 雜支費用（2026-12-08 加淨投報率） ---- */
+.expAmount { flex: 0 0 104px; width: 104px; text-align: right; }
+.expPer { flex: 0 0 78px; width: 78px; padding-left: 6px; padding-right: 4px; }
+.resultNum + .resultSub + .resultLabel { margin-top: 8px; }
+/* 紙上：雜支表接在投報率那一列下面，上緣那條線由前一列的 border-bottom 給；小表不拆頁 */
+.noteBox { min-height: 22mm; }
+/* 列高收緊：9 間＋4 項雜支＋備註要落在一張 A4 裡（原本每列 11mm 會掉到第二頁） */
+.title { height: 11mm; }
+.rooms th, .rooms td { padding: 1.1mm 2mm; }
+.rooms tbody td { height: 4.5mm; }
+.metaKey, .calcKey, .metaVal, .calcVal { padding-top: 1.2mm; padding-bottom: 1.2mm; }
+.calcMain .calcVal { min-height: 9mm; }
