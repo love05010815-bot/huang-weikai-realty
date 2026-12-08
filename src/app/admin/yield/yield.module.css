@@ -237,3 +237,14 @@
 }
 /* 開價：他 2026-12-08 指定紅字粗體 */
 .priceVal { color: #c81e1e; font-weight: 700; font-size: 13pt; }
+
+/* ---- 客戶版／同事版切換（2026-12-08）---- */
+.segRow { display: flex; gap: 8px; }
+.seg {
+  flex: 1 1 0; min-height: 40px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px;
+  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub);
+}
+.seg:hover { border-color: var(--adm-brand); color: var(--adm-text); }
+.segOn, .segOn:hover { background: var(--adm-brand-deep); border-color: var(--adm-brand-deep); color: #fff; font-weight: 700; }
+/* 同事版沒有頁尾，備註就是最後一格：底線交給紙的外框，不要兩條疊在一起 */
+.noteLast { border-bottom: none; }

@@ -40,6 +40,8 @@ const STORE_KEY = "suite-yield-v1";
 export default function YieldManager() {
   const [store, setStore] = useState<YieldStore | null>(null);
   const [saveErr, setSaveErr] = useState(false);
+  // 客戶版＝整張；同事版＝備註以下（提醒小字、他的聯絡資料、經紀業字號）整段不印。不存起來，每次進來都是客戶版。
+  const [variant, setVariant] = useState<"client" | "peer">("client");
 
   useEffect(() => {
     let raw: unknown = null;
@@ -108,7 +110,8 @@ export default function YieldManager() {
     // 另存 PDF 時瀏覽器拿分頁標題當檔名 —— 印的那一下換成案名，印完換回來
     const old = document.title;
     const name = sheet.name.trim();
-    document.title = name ? `${name}_投報率試算` : "投報率試算";
+    const tail = variant === "peer" ? "投報率試算_同事版" : "投報率試算";
+    document.title = name ? `${name}_${tail}` : tail;
     const back = () => {
       document.title = old;
       window.removeEventListener("afterprint", back);
@@ -347,8 +350,31 @@ export default function YieldManager() {
               </>
             )}
           </div>
+          <div className={styles.segRow} role="group" aria-label="要印哪一版">
+            <button
+              type="button"
+              className={`${styles.seg} ${variant === "client" ? styles.segOn : ""}`}
+              aria-pressed={variant === "client"}
+              onClick={() => setVariant("client")}
+            >
+              客戶版
+            </button>
+            <button
+              type="button"
+              className={`${styles.seg} ${variant === "peer" ? styles.segOn : ""}`}
+              aria-pressed={variant === "peer"}
+              onClick={() => setVariant("peer")}
+            >
+              同事版
+            </button>
+          </div>
+          <p className={styles.hint} style={{ margin: "6px 0 12px" }}>
+            {variant === "peer"
+              ? "同事版：備註以下（提醒小字、你的姓名電話、經紀業字號）都不印。"
+              : "客戶版：最下面有提醒小字、你的姓名電話與經紀業字號。"}
+          </p>
           <button type="button" className={styles.primary} onClick={doPrint}>
-            <Icon name="print" size={16} /> 列印／存成 PDF
+            <Icon name="print" size={16} /> 列印／存成 PDF（{variant === "peer" ? "同事版" : "客戶版"}）
           </button>
           <p className={styles.hint}>
             列印視窗的「目的地」選「另存為 PDF」，「頁首及頁尾」請取消勾選。
@@ -519,24 +545,26 @@ export default function YieldManager() {
               </>
             )}
 
-            <div className={styles.noteBox}>
+            <div className={`${styles.noteBox} ${variant === "peer" ? styles.noteLast : ""}`}>
               <div className={styles.noteLabel}>備註</div>
               <div className={styles.noteText}>{sheet.note.trim()}</div>
             </div>
 
-            <div className={styles.foot}>
-              <p>
-                {result.netYieldPct != null
-                  ? "※ 本表依現況租金與開價試算；投報率未扣除任何支出，淨投報率僅扣除上表所列雜支，未含其他稅費、修繕、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。"
-                  : "※ 本表依現況租金與開價試算，未扣除稅費、修繕、管理、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。"}
-              </p>
-              <p>
-                {OWNER.title}　{OWNER.name}　{OWNER.phone}
-              </p>
-              <p>
-                {OWNER.brokerage}　經紀人 {OWNER.brokerName} {OWNER.brokerLicense}　營業員 {OWNER.salespersonLicense}
-              </p>
-            </div>
+            {variant === "client" && (
+              <div className={styles.foot}>
+                <p>
+                  {result.netYieldPct != null
+                    ? "※ 本表依現況租金與開價試算；投報率未扣除任何支出，淨投報率僅扣除上表所列雜支，未含其他稅費、修繕、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。"
+                    : "※ 本表依現況租金與開價試算，未扣除稅費、修繕、管理、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。"}
+                </p>
+                <p>
+                  {OWNER.title}　{OWNER.name}　{OWNER.phone}
+                </p>
+                <p>
+                  {OWNER.brokerage}　經紀人 {OWNER.brokerName} {OWNER.brokerLicense}　營業員 {OWNER.salespersonLicense}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>
