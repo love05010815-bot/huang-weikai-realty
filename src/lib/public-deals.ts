@@ -13,11 +13,35 @@ import { unstable_cache } from "next/cache";
 import { DEAL_METHODS, type DealMethod } from "@/config/deals";
 import { PROJECTS } from "@/data/port-projects";
 import { db } from "@/lib/db";
+import { normalizeName } from "@/lib/project-match";
 import { ensureDealTable } from "@/lib/deals";
 import { buildProjectLookup, toPublicDeal, type PublicDeal } from "@/lib/public-deals-text";
 import { TRACK_RECORD_TAG } from "@/lib/track-record";
 
-const LOOKUP = buildProjectLookup(PROJECTS);
+/**
+ * 他在成交紀錄填的社區名（不帶建商的口語寫法）→ 建案總表的 id。
+ *
+ * 2026-12-08 他一個一個確認的：柏斯市＝佳福柏斯市、好好窩＝和築好好窩、隱富＝采磐隱富、藏富＝采磐藏富。
+ * 🔴 **只收他點過頭的**，不要自己看名字像就加（「藏富」另有一案金邦藏富在清水）。
+ * 🔴 刻意放這裡、不寫進建案的 `aliases`：aliases 會被在售物件對照、行情比對拿去比標題，
+ *    「藏富」「隱富」這種短字進去會把別案的物件掛錯；這張表只影響 /deals 卡片連不連地圖。
+ */
+const DEAL_COMMUNITY_TO_PROJECT: Record<string, string> = {
+  柏斯市: "jiafu-bosishi",
+  好好窩: "hezhu-haohaowo",
+  隱富: "caipan-yinfu",
+  藏富: "caipan-cangfu",
+};
+
+const LOOKUP = (() => {
+  const map = new Map(buildProjectLookup(PROJECTS));
+  const ids = new Set(PROJECTS.map((p) => p.id));
+  for (const [name, id] of Object.entries(DEAL_COMMUNITY_TO_PROJECT)) {
+    // 建案被改 id 或移除了就不連（連到不存在的建案比不連更糟）
+    if (ids.has(id)) map.set(normalizeName(name), id);
+  }
+  return map;
+})();
 
 type Row = { deal_date: string; method: string; community: string | null; address: string | null; price_wan: number | null };
 
@@ -38,7 +62,7 @@ const loadCached = unstable_cache(
     }
     return out;
   },
-  ["public-deals-v1"],
+  ["public-deals-v2"],
   { revalidate: 3600, tags: [TRACK_RECORD_TAG] },
 );
 
