@@ -411,6 +411,24 @@ export default async function HomePage() {
           <TrackRecordStrip record={trackRecord} />
         </section>
 
+        {/* ---------------- 服務項目 ----------------
+            2026-12-08 系統擁有者：「首頁我服務的項目改在實價登錄前面」—— 從「精選好案」跟「免費小工具」之間搬到這裡，
+            變成 hero 之後的第一個區塊。上一區（hero）也是白底，所以這裡不放 SectionWave（白弧疊白底看不到）。
+            現在的順序：banner → hero → 服務項目 → 實價登錄 → 配對找房 → 精選好案 → 免費小工具 → …
+            （檔案裡其他地方寫的「首頁色序」是搬之前的，順序以這段為準。） */}
+        <section id="services" className={`${styles.section} ${styles.band} ${styles.bandWhite}`}>
+          <div className={`${styles.container} ${styles.center}`}>
+            <span className={styles.eyebrow}>SERVICES</span>
+            <h2 className={styles.sectionTitle}>服務項目</h2>
+            <p className={styles.sectionDesc}>用專業守護每份託付・與您一起安心成家</p>
+          </div>
+          {/* 2026-12-07 改成焦點卡片輪播（_ui/ServiceCarousel.tsx）。刻意放在 .container 外面：兩側的卡片要一路淡到螢幕邊緣。
+              只傳圖示／標題／說明／英文標籤 —— links 自 10-20 起沒有卡在用，輪播也沒畫它。 */}
+          <ServiceCarousel
+            items={SERVICES.map((sv) => ({ icon: sv.icon, title: sv.title, desc: sv.desc, tag: sv.tag }))}
+          />
+        </section>
+
         {/* ---------------- 海線最新實價登錄（獨立區塊） ----------------
             2026-09-30 系統擁有者：「把這個單獨列出在首頁」，同日再指定「改放首頁配房上面」——
             從服務項目／免費小工具之間移到這裡，變成 hero 之後、「自動配對找房」之前的第一個下滑區塊。
@@ -546,21 +564,6 @@ export default async function HomePage() {
               </Link>
             </div>
           </div>
-        </section>
-
-        {/* ---------------- 服務項目 ---------------- */}
-        <section id="services" className={`${styles.section} ${styles.band} ${styles.bandWhite}`}>
-          <SectionWave />
-          <div className={`${styles.container} ${styles.center}`}>
-            <span className={styles.eyebrow}>SERVICES</span>
-            <h2 className={styles.sectionTitle}>服務項目</h2>
-            <p className={styles.sectionDesc}>用專業守護每份託付・與您一起安心成家</p>
-          </div>
-          {/* 2026-12-07 改成焦點卡片輪播（_ui/ServiceCarousel.tsx）。刻意放在 .container 外面：兩側的卡片要一路淡到螢幕邊緣。
-              只傳圖示／標題／說明／英文標籤 —— links 自 10-20 起沒有卡在用，輪播也沒畫它。 */}
-          <ServiceCarousel
-            items={SERVICES.map((sv) => ({ icon: sv.icon, title: sv.title, desc: sv.desc, tag: sv.tag }))}
-          />
         </section>
 
         {/* ---------------- 免費小工具（入口） ----------------
