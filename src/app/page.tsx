@@ -141,15 +141,6 @@ const SERVICES: Service[] = [
   },
 ];
 
-/* 品牌 banner 手機版的四項服務 —— 字照 public/banner-wide.jpg 右半畫的那四個圖示寫（手機把圖的右半切掉，改用這排真的字）。
-   path 是 24×24 的線條圖示。換圖時這裡要跟著對。 */
-const BANNER_SERVICES = [
-  { title: "買賣房屋", sub: "實現成家夢想", path: "M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5" },
-  { title: "租屋服務", sub: "安心找到好屋", path: "M8 18.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM10.6 12.4 19.5 3.5M16 7l2.5 2.5M13.5 9.5l2 2" },
-  { title: "稅費諮詢", sub: "專業規劃節稅", path: "M7 3.5h7l4 4V20.5H7zM14 3.5v4h4M10 12h5M10 15.5h5" },
-  { title: "全程陪伴", sub: "協助完成需求", path: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5M16 11a2.5 2.5 0 1 0 0-5M17 14.7c2 .5 3.5 2.2 3.5 4.8" },
-] as const;
-
 /* 免費小工具的清單（TOOLS）跟房屋地產資訊網（INFO_SITES）2026-11-11 搬到 config/tools.ts ——
    首頁只放入口，完整的卡片、免責、政府網站都在 /tools 分頁。新增工具去那個檔改，這裡會跟著變。 */
 
@@ -293,53 +284,48 @@ export default async function HomePage() {
             手機是 200px 高的 cover、對準左邊 22%。
             ⚠️ 這裡的標題刻意用 <p> 不用 <h1>／<h2>：頁面唯一的 h1 是下面 hero 的「房產找瑋凱」，
                banner 在它前面放 h2 會讓大綱順序倒過來。 */}
-        <section className={styles.banner} aria-label="台中海線房產規劃專家">
+        {/* 🆕 2026-12-08 第五版：系統擁有者給了一張新的橫幅（public/banner-direction.webp，2000×668），
+            指定「這個區塊改為我提供的 banner，但是要保留五平台的影音」。
+            → 原本的標題＋一句＋一家人寬圖整塊換成這張圖；標題那些字圖上都有了，不再另外排。
+            → 桌機：整張圖等比放在 1080 框裡（圓角卡片），社群藥丸跨在圖的右下角（圖那一角是空的）。
+            → 手機：整張縮到 375 寬字會小到看不清，所以只放圖左邊的房子（banner-direction-m.webp，
+              從原圖裁的），圖上的字改用下面 .bannerCopy 那一段真的字排，內容照圖上一字不改。
+            ⚠️ 換圖時：手機那張要重裁、.bannerCopy 的字要跟圖上對齊、alt 也要改。
+            ⚠️ 上面第四版以前的說明是舊圖（banner-wide.jpg，檔還留著）的歷史，現在的樣子以這段為準。
+            標題一樣不用 h1／h2（理由見上）。 */}
+        <section className={styles.banner} aria-label="台中海線房產專家">
           <div className={styles.bannerFrame}>
-            <div className={styles.bannerInner}>
-              <p className={styles.bannerTitle}>
-                台中海線的
-                <br />
-                房產規劃專家
-              </p>
-              <p className={styles.bannerLead}>
-                沙鹿・梧棲・清水・龍井｜買房、賣房、資金配置、稅費，一次幫你規劃到位。
-              </p>
-              {/* 手機專用的四項服務（860px 以下才出現）。2026-12-08 系統擁有者：「手機呈現會卡到兩邊的圖片，
-                  重新設計適合手機觀看的樣子」—— 寬圖在手機只留左半（一家人＋那句話，剛好切在圖示前面），
-                  圖上右半畫的四個圖示改成這一排真的字，手機上才看得清楚。字照圖上的寫。
-                  圖上那顆黃按鈕本來就不能點，手機不重做（下面 hero 就有預約與分流按鈕）。 */}
-              <ul className={styles.bannerServices} aria-label="服務項目">
-                {BANNER_SERVICES.map((sv) => (
-                  <li key={sv.title}>
-                    <span className={styles.bannerServiceIcon} aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                        <path d={sv.path} />
-                      </svg>
-                    </span>
-                    <strong>{sv.title}</strong>
-                    <small>{sv.sub}</small>
-                  </li>
-                ))}
-              </ul>
-              {/* 社群藥丸（FB／IG／YT／TikTok）。文案在 SocialLinks.tsx、網址在 owner.ts，這裡只管位置。
-                  所有寬度都在第一屏：桌機在圖的正上方靠右，860px 以下置中。 */}
-              <div className={styles.bannerSocial}>
-                <SocialLinks variant="bar" align="center" />
-              </div>
-            </div>
-            {/* 寬圖。上緣＋左右的漸層在 .bannerArt::before（同底色蓋過去，不是 mask）。
-                下面 hero 頂端的白弧會蓋掉它最底下 56px（那裡只是樹叢，圖裡的黃按鈕在弧上面）。 */}
             <div className={styles.bannerArt}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                className={styles.bannerArtImg}
-                src="/banner-wide.jpg"
-                alt="一家人望著台中的天際線——不只是交易，而是人生的下一個家；專業・誠信・用心・陪你成家"
-                width={2061}
-                height={503}
-                loading="eager"
-                fetchPriority="high"
-              />
+              <picture>
+                <source media="(max-width: 860px)" srcSet="/banner-direction-m.webp" width={740} height={463} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  className={styles.bannerArtImg}
+                  src="/banner-direction.webp"
+                  alt="讓每一次房產決定，都有方向。台中海線房產專家｜沙鹿・梧棲・清水・龍井｜買房、賣房、稅費諮詢、資金配置｜房產找瑋凱，安心不踩雷"
+                  width={2000}
+                  height={668}
+                  loading="eager"
+                  fetchPriority="high"
+                />
+              </picture>
+            </div>
+            {/* 手機專用：圖上的字（桌機 display:none，桌機看圖）。aria-hidden：同一段字已經在圖的 alt 裡，不讓讀屏唸兩次 */}
+            <div className={styles.bannerCopy} aria-hidden="true">
+              <p className={styles.bannerCopyEyebrow}>LIVING · PROPERTY · TRUST</p>
+              <p className={styles.bannerCopyTitle}>
+                讓每一次房產決定，
+                <br />
+                都有方向。
+              </p>
+              <p className={styles.bannerCopyTag}>台中海線房產專家</p>
+              <p className={styles.bannerCopyAreas}>沙鹿・梧棲・清水・龍井</p>
+              <p className={styles.bannerCopyServices}>買房｜賣房｜稅費諮詢｜資金配置</p>
+              <p className={styles.bannerCopySlogan}>房產找瑋凱｜安心不踩雷</p>
+            </div>
+            {/* 社群藥丸（FB／IG／Threads／YT／TikTok）。文案在 SocialLinks.tsx、網址在 owner.ts，這裡只管位置 */}
+            <div className={styles.bannerSocial}>
+              <SocialLinks variant="bar" align="center" />
             </div>
           </div>
         </section>

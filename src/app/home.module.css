@@ -2033,22 +2033,18 @@
   }
 }
 
-/* ---------- 品牌 banner（hero 上面那條，2026-09-08；同日第四版） ----------
-   他在截圖上畫的：「打 X 的地方移除（📍標籤、預約按鈕），4 平台資訊往下移，左邊文字改為置中，
-   圖片透明度再調低一點」。
-   → 上面只剩標題＋一句，置中；社群藥丸在圖的正上方靠右（他畫的位置），整列往下壓 14px
-     疊在圖已經融進底色的天空上；圖 opacity .85（「再淡一點」）。
-   → 底 #FFFAF4（第三版他指定的輔助色），文字深色；文字＋寬圖收進 .bannerFrame（1080px，
-     跟頁面其他內容同寬；他 2000px 的螢幕上約一半）。
-   → 寬圖的上緣與左右兩側用 .bannerArt::before 的同色漸層蓋過去、融進底色（「延伸透明化」）。
-   ⚠️ 上緣漸層只吃圖最上面 13%：圖裡那句「不只是交易…」從 12% 就開始，拉長會洗淡那句話。
-   ⚠️ 底色要跟漸層的顏色一致（都是 #FFFAF4），改底色兩邊要一起改，不然圖的邊緣會露出一圈色差。
-   860px 以下：藥丸置中排在一句下面；圖回到滿版、200px 高 cover 對準左邊 22%（留住一家人跟
-   那句話，右邊的圖示與黃按鈕切掉不可惜），只留上緣漸層。 */
+/* ---------- 品牌 banner（hero 上面那條）----------
+   2026-12-08 第五版：他給了新的橫幅（banner-direction.webp，2000×668，字都畫在圖上），整塊換成這張圖、保留社群藥丸。
+   桌機：圖等比放進 1080 框、圓角；藥丸跨在圖的右下角（那一角圖上是空的；圖上最下面一行字只到 62% 寬）。
+   手機（860px 以下）：只放圖左邊的房子（另一張裁好的圖），字改用 .bannerCopy 真的字排，藥丸置中在最下面。
+   ⚠️ 底部要留白給下面 hero 頂端的白弧（它會往上蓋 56px）：以前是讓弧蓋在舊圖的樹叢上，
+      新圖最下面有字，不能被蓋，所以 .banner 的 padding-bottom 要大於 56px。
+   --sage 是從他的圖上取的鼠尾草綠（標籤底色），只有這一塊用。 */
 .banner {
+  --sage: #838f7f;
   background: #FFFAF4;
   color: var(--ink);
-  padding: 36px 20px 0;
+  padding: 28px 20px 84px;
   overflow: hidden;
 }
 
@@ -2057,153 +2053,106 @@
   margin: 0 auto;
 }
 
-.bannerInner {
-  position: relative;
-  z-index: 1;
-  margin: 0 0 -14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 12px;
-}
-
-.bannerTitle {
-  margin: 0;
-  color: var(--ink);
-  font-size: clamp(30px, 4vw, 42px);
-  font-weight: 900;
-  line-height: 1.25;
-  letter-spacing: 0.02em;
-}
-
-.bannerLead {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.8;
-  color: var(--muted);
-  max-width: 600px;
-}
-
-/* 社群藥丸的外框：圖的正上方靠右。
-   SocialLinks 的 .barOuter 自帶 margin-bottom（它以前在 hero 用的），這裡歸零。 */
-.bannerSocial {
-  align-self: flex-end;
-  margin-top: 8px;
-}
-
-.bannerSocial > div {
-  margin: 0;
-}
-
-/* 手機專用的四項服務（桌機不顯示 —— 桌機看得到圖上畫的那四個圖示）。860px 以下在下面的 media query 打開 */
-.bannerServices {
-  display: none;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  width: 100%;
-  max-width: 440px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.bannerServices li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.bannerServiceIcon {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 5px;
-  border-radius: 50%;
-  background: #fff;
-  border: 1.5px solid var(--accent);
-  color: var(--primary-dark);
-}
-
-.bannerServices strong {
-  font-size: 14px;
-  font-weight: 800;
-  line-height: 1.4;
-  color: var(--ink);
-  white-space: nowrap;
-}
-
-.bannerServices small {
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-/* 寬圖；::before 是三道同底色的漸層（上、左、右），把圖的邊緣融進 #FFFAF4。
-   line-height 0 免得 img 底下多出一條基線空隙。 */
 .bannerArt {
-  position: relative;
   line-height: 0;
-}
-
-.bannerArt::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(to bottom, #FFFAF4 0%, rgba(255, 250, 244, 0.45) 6%, rgba(255, 250, 244, 0) 13%),
-    linear-gradient(to right, #FFFAF4 0%, rgba(255, 250, 244, 0) 8%),
-    linear-gradient(to left, #FFFAF4 0%, rgba(255, 250, 244, 0) 8%);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
 }
 
 .bannerArtImg {
   width: 100%;
   height: auto;
   display: block;
-  /* 他要「透明度再調低一點」→ 整張淡到 85%，跟米白底融在一起 */
-  opacity: 0.85;
+}
+
+/* 社群藥丸：跨在圖的右下角。SocialLinks 的 .barOuter 自帶 margin-bottom（它以前在 hero 用的），這裡歸零 */
+.bannerSocial {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin: -30px 18px 0 0;
+}
+
+.bannerSocial > div {
+  margin: 0;
+}
+
+/* 手機專用的文字（照圖上的字）。桌機不顯示 */
+.bannerCopy {
+  display: none;
 }
 
 @media (max-width: 860px) {
   .banner {
-    padding: 22px 16px 0;
-  }
-  .bannerInner {
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  .bannerSocial {
-    align-self: center;
-    width: 100%;
-    margin-top: 6px;
-  }
-  .bannerLead {
-    font-size: 15px;
+    padding: 16px 16px 72px;
   }
   .bannerArt {
-    margin: 0 -16px;
+    border-radius: 18px;
   }
-  .bannerArt::before {
-    background: linear-gradient(to bottom, #FFFAF4 0%, rgba(255, 250, 244, 0.45) 6%, rgba(255, 250, 244, 0) 13%);
+  .bannerCopy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 20px 4px 0;
   }
-  /* 2026-12-08 他回報「手機會卡到兩邊的圖片」：原本固定 200px 高、對準 22%，一家人左邊被切、
-     右邊的圖示切到一半。改成只留圖的左 55%（一家人＋那句話完整，剛好切在四個圖示前面），
-     高度跟著寬度等比，任何手機寬度切的位置都一樣。右半的四個圖示改用上面的 .bannerServices。 */
-  .bannerArtImg {
-    height: auto;
-    aspect-ratio: 2.25;
-    object-fit: cover;
-    object-position: left center;
+  .bannerCopy p {
+    margin: 0;
   }
-  .bannerServices {
-    display: grid;
+  .bannerCopyEyebrow {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.32em;
+    color: var(--sage);
+  }
+  .bannerCopyTitle {
+    margin-top: 10px !important;
+    font-size: clamp(26px, 7.6vw, 34px);
+    font-weight: 900;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+  }
+  .bannerCopyTag {
+    margin-top: 14px !important;
+    padding: 5px 16px;
+    background: var(--sage);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+  }
+  .bannerCopyAreas {
+    margin-top: 12px !important;
+    font-size: 16px;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+  }
+  .bannerCopyServices {
+    margin-top: 14px !important;
+    padding-top: 14px;
+    width: 100%;
+    max-width: 340px;
+    border-top: 1px solid var(--accent);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--ink);
+  }
+  .bannerCopySlogan {
+    margin-top: 8px !important;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    color: var(--sage);
+  }
+  .bannerSocial {
+    justify-content: center;
+    margin: 20px 0 0;
+  }
+  .bannerSocial > div {
+    width: 100%;
   }
 }
 
