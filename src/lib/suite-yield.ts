@@ -103,6 +103,22 @@ export function expenseAnnualOf(e: Pick<YieldExpense, "amount" | "per">, roomCou
   return e.per === "month" ? value * 12 : value;
 }
 
+/**
+ * 一項雜支換算成三個數字給紙上印（他 2026-12-08 指定「紙上要同時出現每間費用、每月費用、每年費用」）：
+ * 每間＝每月 ÷ 間數（每間套房每月分攤多少）、每月＝每年 ÷ 12、每年。
+ * 金額空白或看不懂回 null（那一列三格都留白）；間數是 0 時每間是 null。
+ */
+export function expenseBreakdown(
+  e: Pick<YieldExpense, "amount" | "per">,
+  roomCount: number,
+): { perRoom: number | null; monthly: number; annual: number } | null {
+  if (parseAmount(e.amount).blank) return null;
+  const annual = expenseAnnualOf(e, roomCount);
+  if (annual == null) return null;
+  const monthly = annual / 12;
+  return { perRoom: roomCount > 0 ? monthly / roomCount : null, monthly, annual };
+}
+
 /** 會列在紙上的房間：名稱、租金、備註只要有一樣有字。紙上的「共 N 間」與「每間」雜支都用這個數。 */
 export function listedRooms(rooms: YieldRoom[]): YieldRoom[] {
   return rooms.filter((r) => r.name.trim() !== "" || r.rent.trim() !== "" || r.note.trim() !== "");

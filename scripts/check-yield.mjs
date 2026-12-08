@@ -7,6 +7,7 @@ import {
   cloneSheet,
   emptySheet,
   expenseAnnualOf,
+  expenseBreakdown,
   listedRooms,
   fmtInt,
   fmtPct,
@@ -187,6 +188,16 @@ t("雜支「每間」＝金額 × 表上列的間數 × 12（含空房、不含�
   assert.equal(expenseAnnualOf({ amount: "200", per: "room" }, 9), 21600);
   assert.equal(expenseAnnualOf({ amount: "200", per: "room" }, 0), 0);
   assert.equal(reviveStore({ sheets: [{ id: "a", rooms: [], expenses: [{ amount: "1", per: "room" }] }] }).sheets[0].expenses[0].per, "room");
+});
+
+t("紙上三格：每間／每月／每年互相換算（9 間）", () => {
+  assert.deepEqual(expenseBreakdown({ amount: "200", per: "room" }, 9), { perRoom: 200, monthly: 1800, annual: 21600 });
+  assert.deepEqual(expenseBreakdown({ amount: "1,800", per: "month" }, 9), { perRoom: 200, monthly: 1800, annual: 21600 });
+  assert.deepEqual(expenseBreakdown({ amount: "18000", per: "year" }, 9), { perRoom: 18000 / 12 / 9, monthly: 1500, annual: 18000 });
+  assert.equal(fmtInt(expenseBreakdown({ amount: "18000", per: "year" }, 9).perRoom), "167");
+  assert.equal(expenseBreakdown({ amount: "1200", per: "month" }, 0).perRoom, null);
+  assert.equal(expenseBreakdown({ amount: "", per: "month" }, 9), null);
+  assert.equal(expenseBreakdown({ amount: "一千", per: "month" }, 9), null);
 });
 
 console.log(`\ncheck:yield 全部通過（${n} 項）`);

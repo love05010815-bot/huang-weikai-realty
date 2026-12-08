@@ -19,9 +19,8 @@ import {
   cloneSheet,
   emptyExpense,
   emptyRoom,
-  expenseAnnualOf,
+  expenseBreakdown,
   listedRooms,
-  PER_LABEL,
   type YieldExpense,
   emptySheet,
   fmtInt,
@@ -460,36 +459,39 @@ export default function YieldManager() {
               <>
                 <table className={`${styles.rooms} ${styles.expTable}`}>
                   <colgroup>
-                    <col style={{ width: "28%" }} />
-                    <col style={{ width: "20%" }} />
-                    <col style={{ width: "24%" }} />
+                    <col style={{ width: "31%" }} />
+                    <col style={{ width: "23%" }} />
+                    <col style={{ width: "23%" }} />
                     <col />
                   </colgroup>
                   <thead>
                     <tr>
                       <th>雜支項目</th>
-                      <th>金額（元）</th>
-                      <th>週期</th>
-                      <th>每年小計（元）</th>
+                      <th>每間費用（元／月）</th>
+                      <th>每月費用（元）</th>
+                      <th>每年費用（元）</th>
                     </tr>
                   </thead>
                   <tbody>
                     {printExpenses.map((exp) => {
-                      const amt = parseAmount(exp.amount);
-                      const y = expenseAnnualOf(exp, result.roomCount);
+                      const b = expenseBreakdown(exp, result.roomCount);
                       return (
                         <tr key={exp.id}>
                           <td>{exp.name.trim()}</td>
-                          <td className={styles.tdNum}>{amt.value != null && !amt.blank ? fmtInt(amt.value) : ""}</td>
-                          <td>{exp.per === "room" ? `${PER_LABEL.room} × ${result.roomCount} 間` : PER_LABEL[exp.per]}</td>
-                          <td className={styles.tdNum}>{y != null && !amt.blank ? fmtInt(y) : ""}</td>
+                          <td className={styles.tdNum}>{b && b.perRoom != null ? fmtInt(b.perRoom) : ""}</td>
+                          <td className={styles.tdNum}>{b ? fmtInt(b.monthly) : ""}</td>
+                          <td className={styles.tdNum}>{b ? fmtInt(b.annual) : ""}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={3} className={styles.tdSum}>每年雜支合計</td>
+                      <td className={styles.tdSum}>雜支合計</td>
+                      <td className={`${styles.tdNum} ${styles.tdSum}`}>
+                        {result.roomCount > 0 ? fmtInt(result.expenseAnnual / 12 / result.roomCount) : ""}
+                      </td>
+                      <td className={`${styles.tdNum} ${styles.tdSum}`}>{fmtInt(result.expenseAnnual / 12)}</td>
                       <td className={`${styles.tdNum} ${styles.tdSum}`}>{fmtInt(result.expenseAnnual)}</td>
                     </tr>
                   </tfoot>
