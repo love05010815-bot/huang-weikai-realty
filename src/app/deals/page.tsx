@@ -19,6 +19,8 @@ import SiteNav from "@/app/_ui/SiteNav";
 import SocialLinks from "@/app/_ui/SocialLinks";
 import SiteFooter from "@/app/_ui/SiteFooter";
 import { Icon, StatCards } from "@/app/_ui/TrackRecord";
+import { getCommunityPhotos } from "@/lib/community-photos";
+import { normalizeName } from "@/lib/project-match";
 import { getPublicDeals } from "@/lib/public-deals";
 import { communityStats, dealPlaceText, districtCounts, groupByMonth } from "@/lib/public-deals-text";
 import { listPublishedReports } from "@/lib/project-reports";
@@ -55,6 +57,8 @@ export default async function DealsPage() {
   // 連線池只有 3 條：循序查
   const deals = await getPublicDeals();
   const record = await getTrackRecord();
+  // 社區大樓外觀照（他在後台 /admin/deals「社區外觀照」分頁傳的；沒傳的社區維持圖示）
+  const photos = await getCommunityPhotos();
   const reportIds = new Set((await listPublishedReports()).map((r) => r.projectId));
 
   const communities = communityStats(deals);
@@ -141,11 +145,20 @@ export default async function DealsPage() {
               </div>
               <div className={home.container}>
                 <ul className={css.commGrid}>
-                  {communities.map((c) => (
-                    <li key={c.name} className={`${css.commCard} ${c.count >= 3 ? css.commCardHot : ""}`}>
-                      <span className={css.commIcon}>
-                        <Icon name="community" />
-                      </span>
+                  {communities.map((c) => {
+                    const photo = photos[normalizeName(c.name)];
+                    return (
+                    <li key={c.name} className={`${css.commCard} ${c.count >= 3 ? css.commCardHot : ""} ${photo ? css.commCardPhoto : ""}`}>
+                      {photo ? (
+                        <div className={css.commPhoto}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={photo} alt={`${c.name} 社區外觀`} loading="lazy" decoding="async" />
+                        </div>
+                      ) : (
+                        <span className={css.commIcon}>
+                          <Icon name="community" />
+                        </span>
+                      )}
                       <span className={css.commCount}>
                         <b>{c.count}</b>戶
                       </span>
@@ -161,7 +174,8 @@ export default async function DealsPage() {
                         </div>
                       ) : null}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               </div>
             </>

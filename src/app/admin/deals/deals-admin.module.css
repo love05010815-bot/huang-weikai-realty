@@ -810,3 +810,146 @@
     flex: 1;
   }
 }
+
+/* ── 社區外觀照分頁（2026-12-08） ── */
+.photoIntro,
+.photoEmpty,
+.photoList {
+  max-width: 980px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.photoIntro,
+.photoEmpty {
+  margin-top: 0;
+  margin-bottom: 14px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--adm-text-mute);
+}
+
+.photoIntro strong {
+  color: var(--adm-text);
+}
+
+.photoList {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.photoRow {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--adm-ink-rgb), 0.1);
+  background: var(--adm-card);
+}
+
+.photoThumb {
+  flex: 0 0 120px;
+  width: 120px;
+  height: 90px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  color: var(--adm-text-mute);
+  border: 1px dashed rgba(var(--adm-ink-rgb), 0.25);
+  background: rgba(var(--adm-ink-rgb), 0.04);
+}
+
+.photoThumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.photoBody {
+  min-width: 0;
+  flex: 1;
+}
+
+.photoName {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--adm-text);
+}
+
+.photoMeta {
+  margin: 2px 0 8px;
+  font-size: 12.5px;
+  color: var(--adm-text-mute);
+}
+
+.photoActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.photoBtn,
+.photoRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.photoBtn {
+  border: 1px solid var(--adm-brand);
+  background: var(--adm-brand);
+  color: var(--adm-on-accent);
+}
+
+.photoBtnOff {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.photoRemove {
+  border: 1px solid rgba(var(--adm-ink-rgb), 0.2);
+  background: transparent;
+  color: var(--adm-text-mute);
+}
+
+.photoRemove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.photoBusy,
+.photoOk,
+.photoErr {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.photoBusy {
+  color: var(--adm-text-mute);
+}
+
+.photoOk {
+  color: var(--adm-success);
+}
+
+.photoErr {
+  color: var(--adm-danger);
+  font-weight: 700;
+}

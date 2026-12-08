@@ -428,3 +428,69 @@
     width: 100%;
   }
 }
+
+/* ── 有社區外觀照的卡片（2026-12-08；照片他在後台傳，沒傳的維持上面的圖示版） ── */
+.commCardPhoto {
+  padding-top: 0;
+}
+
+/* 右上角的點點會壓在照片上，有照片就不要 */
+.commCardPhoto::before {
+  display: none;
+}
+
+.commPhoto {
+  margin: 0 -20px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--line-warm);
+}
+
+.commPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.5s ease;
+}
+
+.commCardPhoto:hover .commPhoto img {
+  transform: scale(1.04);
+}
+
+/* 戶數改成壓在照片右上角的白底小牌 */
+.commCardPhoto .commCount {
+  top: 10px;
+  right: 10px;
+  padding: 4px 10px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 12px rgba(34, 50, 63, 0.18);
+  font-size: 12.5px;
+}
+
+.commCardPhoto .commCount b {
+  font-size: 22px;
+}
+
+@media (max-width: 640px) {
+  .commPhoto {
+    margin: 0 -12px;
+  }
+
+  .commCardPhoto .commCount {
+    top: 6px;
+    right: 6px;
+    padding: 3px 8px 4px;
+  }
+
+  .commCardPhoto .commCount b {
+    font-size: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .commPhoto img {
+    transition: none;
+  }
+}
