@@ -148,6 +148,18 @@ function matchSnippetOf(text: string): string {
       .find((s) => s.length >= 4) || "";
   return line.slice(0, 20);
 }
+/** 發佈／刪除紀錄留幾批（2026-12-07 從 100 拉到 300：刪除要靠舊的發佈紀錄知道「這篇發到過哪些社團」，他一天發兩三批、100 批只撐一個月） */
+const HISTORY_MAX = 300;
+/** 同一批被重複寫進紀錄的（同類型、同結束時間）只留第一筆——清掉 2026-12-07 以前重新整理造成的重複 */
+function dedupeHistory(h: HistoryJob[]): HistoryJob[] {
+  const seen = new Set<string>();
+  return h.filter((j) => {
+    const k = (j.kind ?? "post") + "|" + j.at;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
 const fmt = (ms: number | string) => (ms ? new Date(ms).toLocaleString("zh-TW", { hour12: false }) : "");
 /** 文案開頭那幾個字，給發佈紀錄分辨「這批到底是哪篇」用（同一份標題底下他常常改來改去）。跟 content.js 的 postSnippet() 同一個想法。 */
 function adSnippetOf(text: string): string {
@@ -281,7 +293,7 @@ export default function FbGroupManager({
         await idbSet("identities", ids);
       }
       setIdentities(ids);
-      setHistory(await idbGet<HistoryJob[]>("history", []));
+      setHistory(dedupeHistory(await idbGet<HistoryJob[]>("history", [])));
       setLoaded(true);
     })();
   }, []);
@@ -348,9 +360,12 @@ export default function FbGroupManager({
 
   // 刪除那一批結束 → 寫進紀錄（kind=delete）、社團「上次結果」改成已刪除（每個 finishedAt 只寫一次）
   useEffect(() => {
-    if (!delProgress || delProgress.status === "running" || !delProgress.finishedAt) return;
+    if (!loaded || !delProgress || delProgress.status === "running" || !delProgress.finishedAt) return;
     if (wroteDelHistoryFor.current === delProgress.finishedAt) return;
     wroteDelHistoryFor.current = delProgress.finishedAt;
+    // 🔴 這一頁每次重新整理都會跟外掛要一次「上一批的結果」，ref 重開就歸零 → 同一批被重寫一筆。
+    //    他 2026-12-07 的紀錄：11/6 那批刪除重複 13 筆、100 筆上限被塞滿，較舊的發佈紀錄整個被擠掉。已經記過的（同 finishedAt）就不再寫。
+    if (history.some((j) => j.kind === "delete" && j.at === delProgress.finishedAt)) return;
     const results = delProgress.results || [];
     setHistory((h) =>
       [
@@ -366,7 +381,7 @@ export default function FbGroupManager({
           status: delProgress.status,
         },
         ...h,
-      ].slice(0, 100),
+      ].slice(0, HISTORY_MAX),
     );
     setGroups((gs) =>
       gs.map((g) => {
@@ -377,13 +392,15 @@ export default function FbGroupManager({
     const n = results.reduce((s, r) => s + (r.deleted || 0), 0);
     showToast(delProgress.status === "stopped" ? `已停止（刪了 ${n} 則）` : `刪除完成：共刪 ${n} 則`, delProgress.status === "stopped" ? "warn" : "ok");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [delProgress]);
+  }, [delProgress, loaded]);
 
   // 整批結束 → 寫紀錄、更新社團「上次結果」（每個 finishedAt 只寫一次）
   useEffect(() => {
-    if (!progress || progress.status === "running" || !progress.finishedAt) return;
+    if (!loaded || !progress || progress.status === "running" || !progress.finishedAt) return;
     if (wroteHistoryFor.current === progress.finishedAt) return;
     wroteHistoryFor.current = progress.finishedAt;
+    // 同上：重新整理後外掛會再回一次上一批的結果，已經記過的不再寫（也不再把社團「上次結果」蓋回那一批的舊結果）
+    if (history.some((j) => (j.kind ?? "post") === "post" && j.at === progress.finishedAt)) return;
     const results = progress.results || [];
     // adTitle／adSnippet／identityName：背景程式存的優先，這頁自己的 ref 只當同一次沒重新整理過時的備援
     // （見上面 Progress 型別那段註解）。
@@ -400,7 +417,7 @@ export default function FbGroupManager({
           status: progress.status,
         },
         ...h,
-      ].slice(0, 100),
+      ].slice(0, HISTORY_MAX),
     );
     setGroups((gs) => gs.map((g) => {
       const r = results.find((x) => x.groupId === g.id);
@@ -1032,7 +1049,7 @@ export default function FbGroupManager({
     const ack = await askExt("del-launch", { type: "fbq:del-launch", payload });
     if (ack.ok) {
       setDelRunning(true);
-      showToast("已交給外掛，正在開第一個社團…可以縮小或切走，別關掉那個分頁", "ok");
+      showToast("已交給外掛，刪除開在另一個視窗…那個視窗別縮小、別整個蓋住", "ok");
     } else {
       showToast(ack.error || "外掛沒回應。到 chrome://extensions 按那張卡片的 ↻（刪除貼文要 1.6.0 以上），回來重新整理這頁再試", "bad");
     }
@@ -1755,7 +1772,7 @@ export default function FbGroupManager({
               </li>
               <li>第一次會先在社團裡找一則這個身分的貼文、學到它在 Facebook 的成員代號，之後每個社團直接開「這個成員的貼文」頁，比較快。</li>
               <li>
-                那個 Facebook 分頁可以縮小或切走（外掛改看 Facebook 回的刪除請求來確認；沒看到回應的會標「背景未確認」，結束後抽查）。別關掉它、電腦別睡著。還在審核中的貼文不在牆上，刪不到，紀錄會寫「沒找到」。
+                刪除會開在<b>另一個視窗</b>（外掛 1.6.9 起）。那個視窗要留在畫面上：<b>不能縮小、不能被別的視窗整個蓋住</b>，看不到時 Facebook 不會往下載入貼文，外掛會暫停並把它叫回來。你原本這個視窗照常切分頁做事沒關係。別關掉它、電腦別睡著。還在審核中的貼文不在牆上，刪不到，紀錄會寫「沒找到」。
               </li>
               <li>刪掉的貼文連同留言和心情一起消失、<b>無法復原</b>。開始前先看一眼下面的比對字串和社團。</li>
             </ul>
@@ -1989,7 +2006,7 @@ export default function FbGroupManager({
                   );
                 })}
               </ul>
-              {delProgress.status === "running" && <p className={styles.hint}>它會自己換社團，分頁縮小或切走也照跑。「不確定」和「背景未確認」的那幾個，結束後自己去看一眼。</p>}
+              {delProgress.status === "running" && <p className={styles.hint}>它會自己換社團。刪除那個視窗要留在畫面上（別縮小、別整個蓋住），看不到時會暫停等你。「不確定」和「背景未確認」的那幾個，結束後自己去看一眼。</p>}
             </section>
           )}
         </>

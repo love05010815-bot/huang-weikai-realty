@@ -1,0 +1,72 @@
+/* 遮罩換詞（_ui/WordRotator.tsx）。顏色不在這裡指定 —— 跟著外面傳進來的 class（首頁是 .accent）。 */
+
+.mask {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  /* 跟前綴同一條基線；inline-block＋overflow:hidden 預設會用底邊對齊，整個詞會往上浮 */
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+/* 佔位：用最長的詞把遮罩撐到固定寬度，本身看不見 */
+.sizer {
+  visibility: hidden;
+}
+
+.word {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.ch {
+  display: inline-block;
+}
+
+.in {
+  animation-name: wrIn;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  animation-fill-mode: both;
+}
+
+.out {
+  animation-name: wrOut;
+  animation-timing-function: cubic-bezier(0.64, 0, 0.78, 0);
+  animation-fill-mode: both;
+}
+
+@keyframes wrIn {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes wrOut {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-110%);
+  }
+}
+
+/* 給讀屏與搜尋引擎的固定文字 */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .in,
+  .out {
+    animation: none;
+  }
+}

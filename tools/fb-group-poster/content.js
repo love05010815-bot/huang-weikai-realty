@@ -1661,7 +1661,30 @@
       await report("notfound", "頁面無法顯示（社團不存在或身分已不在社團裡）");
       return finishGroup("notfound", "頁面無法顯示（社團不存在或身分已不在社團裡）", 0);
     }
-    if (document.visibilityState === "hidden") log("這個分頁在背景：照樣刪，靠 Facebook 回的刪除請求確認（探針沒接上就當作已刪、事後抽查）。", "");
+    // 1.6.9 🔴 分頁看不到（切到別的分頁、視窗縮小、被別的視窗整個蓋住）時 Facebook 不會往下載入貼文：
+    // 往下捲也只有最上面那一則，以前就這樣回報「沒找到（看了 1 則）」。現在：看不到就暫停、把視窗叫回來、等看得到再繼續；
+    // 暫停的時間不算進這個社團的時限。回傳暫停了幾毫秒。
+    async function waitVisible() {
+      if (document.visibilityState !== "hidden") return 0;
+      const t0 = Date.now();
+      log("這個視窗看不到了（縮小、被蓋住或切到別的分頁）：Facebook 不會往下載入貼文，先暫停。把它放回畫面上就會接著跑。", "fbq-bad");
+      await report("scanning", "暫停中：刪除視窗看不到（縮小或被蓋住），放回畫面上才會繼續");
+      let lastPull = 0;
+      while (!stopped && document.visibilityState === "hidden") {
+        if (Date.now() - lastPull > 30000) {
+          lastPull = Date.now();
+          await send("fbq:del-front");
+        }
+        await sleep(1000);
+      }
+      if (!stopped) {
+        log("視窗回來了，繼續。", "fbq-ok");
+        await sleep(1200); // 等 FB 把剛才沒載的補上
+      }
+      return Date.now() - t0;
+    }
+    await waitVisible();
+    if (stopped) return;
 
     const isMemberPage = /\/groups\/[^/]+\/user\/\d+/.test(location.pathname);
     const isSearchPage = /\/groups\/[^/]+\/search/.test(location.pathname);
@@ -1677,6 +1700,7 @@
         let rounds = 0;
         await waitFor(() => (postActionButtons().length ? true : null), 15000);
         while (!stopped && !learned && rounds < 8) {
+          await waitVisible();
           for (const { btn, author } of postActionButtons()) {
             const c = postContainer(btn);
             const link = postAuthorLink(c);
@@ -1732,10 +1756,17 @@
       let idle = 0;
       // 上限（1.6.7 放寬）：原本「3 分鐘／80 則」——同一篇在一個社團發七八次時，刪一則約 8 秒，3 分鐘先到，較舊的那幾則留在牆上
       // （他 2026-12-07 回報 11/6 刪過的聯悅聚還在）。現在：最多看 MAX_SCAN 則；基本 5 分鐘，每刪一則再給 60 秒，最長 20 分鐘。
-      const MAX_SCAN = 200;
+      const MAX_SCAN = 400; // 1.6.8：他 10/13 發的舊貼文還在（一天發兩三批，兩個月前的排在兩百則以後）
       const startedAt = Date.now();
-      let deadline = startedAt + 300000;
+      let deadline = startedAt + 480000;
       while (!stopped && Date.now() < deadline && idle < 5 && scanned < MAX_SCAN) {
+        const paused = await waitVisible();
+        if (stopped) return;
+        if (paused) {
+          deadline += paused;
+          idle = 0; // 看不到那段時間的「沒有新貼文」不算數
+          await report("scanning", "逐一看這個身分在此社團的貼文");
+        }
         let fresh = 0;
         let didDelete = false;
         for (const { btn, author } of postActionButtons()) {

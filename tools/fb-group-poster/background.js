@@ -177,12 +177,34 @@ async function openDelGroup(job) {
       /* 分頁被關了，改開新的 */
     }
   }
-  const tab = await chrome.tabs.create({ url, active: true });
+  // 1.6.9：刪除開在「自己的一個視窗」。🔴 分頁看不到（切到別的分頁、視窗縮小或被整個蓋住）時 Facebook 不會往下載入貼文，
+  // 外掛只看得到最上面那一則就當「沒找到」（他 2026-12-07 那批 105 個社團有 72 個只看了 1～3 則；同一頁放前景可載 49 則以上）。
+  // 獨立視窗＝他在原本的 Chrome 視窗切分頁做事不會把它變成看不到；被蓋住時 content.js 會暫停並叫 fbq:del-front 把它叫回來。
+  let tab = null;
+  try {
+    const win = await chrome.windows.create({ url, focused: true, type: "normal", width: 900, height: 900 });
+    tab = win && win.tabs && win.tabs[0];
+  } catch {}
+  if (!tab) tab = await chrome.tabs.create({ url, active: true });
   try {
     await chrome.tabs.update(tab.id, { autoDiscardable: false });
   } catch {}
   job.tabId = tab.id;
   await saveDelJob(job);
+}
+/** 把刪除那個分頁叫回畫面上（切到它、視窗還原、拉到最前面） */
+async function frontDelTab(job) {
+  if (!job || job.tabId == null) return false;
+  try {
+    const tab = await chrome.tabs.update(job.tabId, { active: true });
+    if (tab && tab.windowId != null) {
+      const win = await chrome.windows.get(tab.windowId);
+      await chrome.windows.update(tab.windowId, win.state === "minimized" ? { state: "normal", focused: true } : { focused: true });
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -542,6 +564,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       return { ok: true };
     });
+  }
+
+  // content.js：「我這個分頁看不到了，Facebook 不會往下載入」→ 把它叫回畫面上
+  if (msg.type === "fbq:del-front") {
+    return reply(async () => ({ ok: await frontDelTab(await getDelJob()) }));
   }
 
   if (msg.type === "fbq:del-report") {
