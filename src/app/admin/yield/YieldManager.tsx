@@ -340,7 +340,7 @@ export default function YieldManager() {
             {result.netYieldPct != null && (
               <>
                 <span className={styles.resultLabel}>淨投報率</span>
-                <span className={styles.resultNum}>{fmtPct(result.netYieldPct)}%</span>
+                <span className={`${styles.resultNum} ${styles.resultNet}`}>{fmtPct(result.netYieldPct)}%</span>
                 <span className={styles.resultSub}>扣掉每年雜支 {fmtInt(result.expenseAnnual)} 元之後</span>
               </>
             )}
@@ -438,8 +438,8 @@ export default function YieldManager() {
                   )}
                 </span>
               </div>
-              <div className={`${styles.calcRow} ${styles.calcMain}`}>
-                <span className={styles.calcKey}>投 報 率</span>
+              <div className={`${styles.calcRow} ${styles.calcMain} ${styles.calcGross}`}>
+                <span className={styles.calcKey}>投報率</span>
                 <span className={styles.calcVal}>
                   {result.yieldPct != null ? (
                     <>
@@ -455,7 +455,7 @@ export default function YieldManager() {
 
             {printExpenses.length > 0 && (
               <>
-                <table className={styles.rooms}>
+                <table className={`${styles.rooms} ${styles.expTable}`}>
                   <colgroup>
                     <col style={{ width: "32%" }} />
                     <col style={{ width: "22%" }} />
@@ -502,7 +502,7 @@ export default function YieldManager() {
                         </span>
                       </span>
                     </div>
-                    <div className={`${styles.calcRow} ${styles.calcMain}`}>
+                    <div className={`${styles.calcRow} ${styles.calcMain} ${styles.calcNet}`}>
                       <span className={styles.calcKey}>淨投報率</span>
                       <span className={styles.calcVal}>
                         <b className={styles.pct}>{fmtPct(result.netYieldPct)}%</b>

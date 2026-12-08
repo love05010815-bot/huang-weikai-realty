@@ -103,33 +103,41 @@
 /* ================= 紙本預覽（白紙黑字，寫死色碼是刻意的，見檔頭） ================= */
 .sheet {
   width: 186mm;
-  color: #000;
+  /* 2026-12-08 他要「美化、投報率與淨投報率不同顏色、％數置中放大」：投報率＝深藍綠、淨投報率＝橘 */
+  --ink: #1b2a2a;
+  --line: #8fa3a3;
+  --g: #0f5c5c;
+  --g-tint: #e6f1f0;
+  --n: #c2410c;
+  --n-tint: #fdeee4;
+  --soft: #f3f6f6;
+  color: var(--ink);
   font-family: "Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Noto Sans TC", sans-serif;
   font-size: 11pt;
   line-height: 1.4;
 }
 .paper {
   box-sizing: border-box; width: 186mm; min-height: 120mm; background: #fff;
-  border: 0.5mm solid #000;
+  border: 0.6mm solid var(--g);
   box-shadow: 0 2px 14px rgba(0, 0, 0, 0.18);
 }
 .title {
   box-sizing: border-box; height: 13mm; display: flex; align-items: center; justify-content: center;
-  font-size: 16pt; font-weight: 700; letter-spacing: 0.12em; border-bottom: 0.25mm solid #000;
+  font-size: 16pt; font-weight: 700; letter-spacing: 0.12em; border-bottom: 0.25mm solid var(--line);
 }
 
 .meta, .calc { display: block; }
-.metaRow, .calcRow { display: flex; border-bottom: 0.25mm solid #000; }
+.metaRow, .calcRow { display: flex; border-bottom: 0.25mm solid var(--line); }
 .metaKey, .calcKey {
   flex: 0 0 32mm; box-sizing: border-box; padding: 2mm 3mm; text-align: center;
-  border-right: 0.25mm solid #000; display: flex; align-items: center; justify-content: center;
+  border-right: 0.25mm solid var(--line); display: flex; align-items: center; justify-content: center;
 }
 .metaVal, .calcVal { flex: 1 1 auto; min-width: 0; padding: 2mm 3mm; min-height: 5mm; overflow-wrap: anywhere; }
 
 .rooms { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .rooms th, .rooms td {
   padding: 1.8mm 2mm; text-align: center; vertical-align: middle;
-  border-right: 0.25mm solid #000; border-bottom: 0.25mm solid #000;
+  border-right: 0.25mm solid var(--line); border-bottom: 0.25mm solid var(--line);
   overflow-wrap: anywhere;
 }
 .rooms th { font-weight: 700; }
@@ -148,7 +156,7 @@
 .calcMain .calcVal { display: flex; align-items: baseline; flex-wrap: wrap; min-height: 10mm; }
 .pct { font-size: 20pt; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-.noteBox { min-height: 34mm; padding: 2.5mm 3mm; box-sizing: border-box; border-bottom: 0.25mm solid #000; }
+.noteBox { min-height: 34mm; padding: 2.5mm 3mm; box-sizing: border-box; border-bottom: 0.25mm solid var(--line); }
 .noteLabel { font-weight: 700; margin-bottom: 1mm; }
 .noteText { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 
@@ -187,3 +195,43 @@
 .rooms tbody td { height: 4.5mm; }
 .metaKey, .calcKey, .metaVal, .calcVal { padding-top: 1.2mm; padding-bottom: 1.2mm; }
 .calcMain .calcVal { min-height: 9mm; }
+
+/* ================= 配色（2026-12-08 美化） =================
+ * 🔴 底色只加在「自己有框線的那一格」（th／td／.metaKey／.calcKey／.calcVal），不另外疊色塊 ——
+ *    疊在別人格線旁邊的色塊，Chrome 的 PDF 引擎會把細線蓋掉（rental-sheet 踩過）。改完一定轉 PDF 用 pdfium 看。
+ */
+.sheet, .sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.title { background: var(--g); color: #fff; border-bottom: none; font-size: 17pt; letter-spacing: 0.2em; }
+.metaKey, .calcKey { background: var(--soft); font-weight: 700; color: var(--g); }
+.rooms th { background: var(--g-tint); color: var(--g); }
+.rooms tfoot td { background: var(--soft); }
+.tdNote { color: #3d4f4f; }
+.calcHow { color: #5b6b6b; }
+
+/* 投報率／淨投報率：左邊色塊白字，右邊淡底、％數置中放大、算式小字在下面 */
+.calcMain .calcKey { color: #fff; font-size: 14pt; letter-spacing: 0.1em; }
+.calcMain .calcVal {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 15mm; padding-top: 1.5mm; padding-bottom: 1.5mm; text-align: center;
+}
+.calcMain .calcHow { margin-left: 0; font-size: 8.5pt; }
+.pct { font-size: 28pt; line-height: 1.1; letter-spacing: 0.02em; }
+.calcGross .calcKey { background: var(--g); }
+.calcGross .calcVal { background: var(--g-tint); }
+.calcGross .pct { color: var(--g); }
+.calcNet .calcKey { background: var(--n); }
+.calcNet .calcVal { background: var(--n-tint); }
+.calcNet .pct { color: var(--n); }
+/* 雜支表的表頭跟著淨投報率用橘色系，一眼分得出上下兩段 */
+.expTable th { background: var(--n-tint); color: var(--n); }
+.noteLabel { color: var(--g); }
+.foot { color: #4a5a5a; }
+
+/* 操作區的結果卡也分兩色 */
+.resultNet { color: var(--adm-warn); }
+/* ％數那兩列變高之後，9 間＋4 項雜支＋備註＋頁尾要仍落在一張 A4：表格行距收一點、上下邊界 10mm */
+.rooms th, .rooms td { line-height: 1.25; }
+.calcMain .calcVal { min-height: 14mm; }
+@media print {
+  @page { size: A4 portrait; margin: 10mm 12mm; }
+}
