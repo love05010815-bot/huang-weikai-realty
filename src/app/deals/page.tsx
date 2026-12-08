@@ -4,7 +4,7 @@
  * 2026-12-02 系統擁有者：比對全台房仲個人站的第三項。屋主在乎的是「你賣過我那個社區沒有」，
  * 後台 /admin/deals 每成交一件記一筆，這頁把它去識別化後放出來。
  *
- * 🔴 這頁是公開的：能出現的只有年月、行政區、社區名、遮到百萬位的總價、我的角色。
+ * 🔴 這頁是公開的：能出現的只有年月、行政區、社區名、遮到百萬位的總價（2026-12-08 起「我的角色」也不顯示）。
  *    規則在 lib/public-deals-text.ts（`toPublicDeal` 是唯一入口），資料層只讀那五欄。
  *    **不要在這頁另外查 deal_record。**
  *
@@ -20,7 +20,7 @@ import SocialLinks from "@/app/_ui/SocialLinks";
 import SiteFooter from "@/app/_ui/SiteFooter";
 import { Icon, StatCards } from "@/app/_ui/TrackRecord";
 import { getPublicDeals } from "@/lib/public-deals";
-import { ROLE_TEXT, communityStats, dealPlaceText, districtCounts, groupByMonth } from "@/lib/public-deals-text";
+import { communityStats, dealPlaceText, districtCounts, groupByMonth } from "@/lib/public-deals-text";
 import { listPublishedReports } from "@/lib/project-reports";
 import { getTrackRecord } from "@/lib/track-record";
 import { trackPeriodText, type TrackTile } from "@/lib/track-record-text";
@@ -153,11 +153,7 @@ export default async function DealsPage() {
                       <p className={css.commMeta}>
                         {c.district ? `${c.district}・` : ""}最近一次 {c.lastRoc} 年 {c.lastMonth} 月
                       </p>
-                      {c.sellerSide > 0 && (
-                        <p className={css.commSeller}>
-                          {c.sellerSide === c.count ? "都是屋主委託我賣的" : `其中 ${c.sellerSide} 戶是屋主委託我賣的`}
-                        </p>
-                      )}
+                      {/* 2026-12-08 他指定：「屋主委託我賣的」這行與明細的角色標籤都不要顯示（角色不對外講） */}
                       {c.projectId ? (
                         <div className={css.commLinks}>
                           <Link href={`/map?project=${encodeURIComponent(c.projectId)}`}>在建案地圖看 →</Link>
@@ -196,7 +192,6 @@ export default async function DealsPage() {
                               <strong className={d.community ? "" : css.dealPlaceMuted}>{dealPlaceText(d)}</strong>
                               {d.district ? <small>{d.district}</small> : null}
                             </span>
-                            <span className={`${css.role} ${css[`role_${d.method}`]}`}>{ROLE_TEXT[d.method]}</span>
                             <span className={css.dealPrice}>{d.priceText || "—"}</span>
                           </li>
                         ))}
