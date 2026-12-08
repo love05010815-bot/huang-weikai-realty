@@ -12,6 +12,7 @@
     "db:studio": "prisma studio",
     "deploy": "node scripts/deploy.js",
     "check:rental-sheet": "node --experimental-strip-types scripts/check-rental-sheet.mjs",
+    "check:yield": "node --experimental-strip-types scripts/check-yield.mjs",
     "check:rival": "node --experimental-strip-types scripts/check-rival-parser.mjs && node --experimental-strip-types scripts/check-rival-analysis.mjs",
     "check:youth": "node --experimental-strip-types scripts/check-youth-loan.mjs",
     "check:post591": "node --experimental-strip-types scripts/check-post591.mjs",

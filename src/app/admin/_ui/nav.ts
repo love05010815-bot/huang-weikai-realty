@@ -76,6 +76,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       // 租約附件「房屋內部傢俱項目」：放 6／8 張照片、勾傢俱品項，照他的 Excel 版面排好再列印／存 PDF。純前端、照片不上傳、不進資料庫。
       { href: "/admin/rental-sheet", label: "租件圖片排版", icon: "image" },
+      // 隔成套房的透天：填每間月租金＋開價 → 投報率（月租合計 ×12 ÷ 開價），排成 A4 列印／存 PDF 給買方。純前端、存 localStorage、不進資料庫。
+      { href: "/admin/yield", label: "套房投報率試算", icon: "chart" },
     ],
   },
   {

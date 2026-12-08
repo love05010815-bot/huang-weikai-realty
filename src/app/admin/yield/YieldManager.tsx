@@ -1,0 +1,398 @@
+"use client";
+
+/**
+ * 套房投報率試算 —— 左邊填（案名／開價／每間租金／備註），右邊是印出來的那張紙。
+ *
+ * ⚠️ 全部在瀏覽器裡做、不進資料庫：每一棟存成一張，放在這台瀏覽器的 localStorage，
+ *    換一台電腦或手機看不到（要跨裝置得改存資料庫，那是另一件事）。
+ * ⚠️ 右邊那張紙是純文字不是輸入框：備註要能自動換行、列印時也不會有灰色提示字印進 PDF。
+ * ⚠️ 算法只在 `src/lib/suite-yield.ts`，這裡不要自己算。
+ */
+import { useEffect, useState } from "react";
+import { Icon } from "@/app/admin/_ui/icons";
+import { OWNER } from "@/config/owner";
+import {
+  MAX_ROOMS,
+  MAX_SHEETS,
+  calcYield,
+  cloneSheet,
+  emptyRoom,
+  emptySheet,
+  fmtInt,
+  fmtPct,
+  fmtWan,
+  fmtYuanAsWan,
+  parseAmount,
+  reviveStore,
+  type YieldRoom,
+  type YieldSheet,
+  type YieldStore,
+} from "@/lib/suite-yield";
+import styles from "./yield.module.css";
+
+const STORE_KEY = "suite-yield-v1";
+
+export default function YieldManager() {
+  const [store, setStore] = useState<YieldStore | null>(null);
+  const [saveErr, setSaveErr] = useState(false);
+
+  useEffect(() => {
+    let raw: unknown = null;
+    try {
+      const text = localStorage.getItem(STORE_KEY);
+      if (text) raw = JSON.parse(text);
+    } catch {
+      /* 讀不到就開一張空白的 */
+    }
+    setStore(reviveStore(raw));
+  }, []);
+
+  useEffect(() => {
+    if (!store) return;
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(store));
+      setSaveErr(false);
+    } catch {
+      setSaveErr(true);
+    }
+  }, [store]);
+
+  if (!store) return <p className={styles.hint}>讀取中…</p>;
+
+  const sheet = store.sheets.find((s) => s.id === store.currentId) ?? store.sheets[0];
+  const result = calcYield(sheet);
+  const bad = new Set(result.badRentIds);
+
+  const patchSheet = (p: Partial<YieldSheet>) =>
+    setStore((st) =>
+      st ? { ...st, sheets: st.sheets.map((s) => (s.id === sheet.id ? { ...s, ...p, updatedAt: Date.now() } : s)) } : st,
+    );
+  const setRooms = (fn: (rooms: YieldRoom[]) => YieldRoom[]) => patchSheet({ rooms: fn(sheet.rooms) });
+  const patchRoom = (id: string, p: Partial<YieldRoom>) => setRooms((rs) => rs.map((r) => (r.id === id ? { ...r, ...p } : r)));
+  const moveRoom = (idx: number, dir: -1 | 1) =>
+    setRooms((rs) => {
+      const to = idx + dir;
+      if (to < 0 || to >= rs.length) return rs;
+      const next = [...rs];
+      [next[idx], next[to]] = [next[to], next[idx]];
+      return next;
+    });
+
+  function addSheet() {
+    const s = emptySheet();
+    setStore((st) => (st ? { sheets: [s, ...st.sheets], currentId: s.id } : st));
+  }
+  function copySheet() {
+    const s = cloneSheet(sheet);
+    setStore((st) => (st ? { sheets: [s, ...st.sheets], currentId: s.id } : st));
+  }
+  function delSheet() {
+    if (!window.confirm(`刪掉「${sheet.name || "未命名"}」這一張？刪了救不回來。`)) return;
+    setStore((st) => {
+      if (!st) return st;
+      const rest = st.sheets.filter((s) => s.id !== sheet.id);
+      const sheets = rest.length > 0 ? rest : [emptySheet()];
+      return { sheets, currentId: sheets[0].id };
+    });
+  }
+  function doPrint() {
+    // 另存 PDF 時瀏覽器拿分頁標題當檔名 —— 印的那一下換成案名，印完換回來
+    const old = document.title;
+    const name = sheet.name.trim();
+    document.title = name ? `${name}_投報率試算` : "投報率試算";
+    const back = () => {
+      document.title = old;
+      window.removeEventListener("afterprint", back);
+    };
+    window.addEventListener("afterprint", back);
+    window.print();
+  }
+
+  const full = store.sheets.length >= MAX_SHEETS;
+  const printRooms = sheet.rooms.filter((r) => r.name.trim() || r.rent.trim() || r.note.trim());
+
+  return (
+    <div className={styles.wrap}>
+      {/* ================= 操作區 ================= */}
+      <div className={styles.panel}>
+        <section className={styles.card}>
+          <h2 className={styles.h2}>
+            ① 哪一棟 <span className={styles.count}>已存 {store.sheets.length} 張</span>
+          </h2>
+          <select
+            className={styles.input}
+            value={sheet.id}
+            onChange={(e) => setStore((st) => (st ? { ...st, currentId: e.target.value } : st))}
+            aria-label="選擇已存的試算表"
+          >
+            {store.sheets.map((s) => {
+              const r = calcYield(s);
+              return (
+                <option key={s.id} value={s.id}>
+                  {s.name.trim() || "（未命名）"}
+                  {r.yieldPct != null ? `｜${fmtPct(r.yieldPct)}%` : ""}
+                </option>
+              );
+            })}
+          </select>
+          <div className={styles.btnRow}>
+            <button type="button" className={styles.ghost} onClick={addSheet} disabled={full}>＋ 新增一棟</button>
+            <button type="button" className={styles.ghost} onClick={copySheet} disabled={full}>複製這一張</button>
+            <button type="button" className={styles.ghost} onClick={delSheet}>刪除這一張</button>
+          </div>
+          <p className={styles.hint}>
+            打什麼就自動存什麼，存在<b>這台裝置的這個瀏覽器</b>裡，換電腦或手機看不到。
+          </p>
+          {saveErr && <p className={styles.warn} role="alert">這個瀏覽器存不進去（可能是無痕視窗或空間滿了），關掉分頁資料就沒了，請先存成 PDF。</p>}
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.h2}>② 房屋資料</h2>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>案名（會印在紙上，也是 PDF 檔名）</span>
+            <input className={styles.input} value={sheet.name} onChange={(e) => patchSheet({ name: e.target.value })} placeholder="例：梧棲大智路透天套房" />
+          </label>
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>地址／位置（可不填，不填就不印）</span>
+            <input className={styles.input} value={sheet.address} onChange={(e) => patchSheet({ address: e.target.value })} placeholder="例：梧棲區大智路一段" />
+          </label>
+          <div className={styles.two}>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>開價（萬）</span>
+              <input
+                className={`${styles.input} ${result.badPrice ? styles.inputBad : ""}`}
+                value={sheet.price}
+                onChange={(e) => patchSheet({ price: e.target.value })}
+                placeholder="例：1980"
+                inputMode="decimal"
+                aria-invalid={result.badPrice}
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>製表日期</span>
+              <input className={styles.input} value={sheet.date} onChange={(e) => patchSheet({ date: e.target.value })} />
+            </label>
+          </div>
+          {result.badPrice && <p className={styles.warn} role="alert">開價看不懂，請只打數字，單位是萬（例：1980）。</p>}
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.h2}>
+            ③ 每間租金 <span className={styles.count}>{result.roomCount} 間・月租合計 {fmtInt(result.monthly)} 元</span>
+          </h2>
+          <p className={styles.hint} style={{ marginTop: 0 }}>租金打每月多少元；空房就留空白，會算 0。</p>
+          {sheet.rooms.map((room, i) => {
+            const isBad = bad.has(room.id);
+            return (
+              <div key={room.id} className={`${styles.room} ${isBad ? styles.roomBad : ""}`}>
+                <div className={styles.roomTop}>
+                  <input
+                    className={`${styles.input} ${styles.roomName}`}
+                    value={room.name}
+                    onChange={(e) => patchRoom(room.id, { name: e.target.value })}
+                    placeholder="房間（例：2F-A）"
+                    aria-label={`第 ${i + 1} 間的名稱`}
+                  />
+                  <input
+                    className={`${styles.input} ${styles.roomRent} ${isBad ? styles.inputBad : ""}`}
+                    value={room.rent}
+                    onChange={(e) => patchRoom(room.id, { rent: e.target.value })}
+                    placeholder="月租金（元）"
+                    inputMode="numeric"
+                    aria-label={`${room.name || `第 ${i + 1} 間`} 月租金`}
+                    aria-invalid={isBad}
+                  />
+                  <button type="button" className={styles.iconBtn} onClick={() => moveRoom(i, -1)} disabled={i === 0} aria-label={`${room.name} 往上移`} title="往上移">
+                    <Icon name="chevronUp" size={15} />
+                  </button>
+                  <button type="button" className={styles.iconBtn} onClick={() => moveRoom(i, 1)} disabled={i === sheet.rooms.length - 1} aria-label={`${room.name} 往下移`} title="往下移">
+                    <Icon name="chevronDown" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    onClick={() => setRooms((rs) => rs.filter((r) => r.id !== room.id))}
+                    aria-label={`刪除 ${room.name}`}
+                    title="刪除這一間"
+                  >
+                    <Icon name="close" size={15} />
+                  </button>
+                </div>
+                <input
+                  className={`${styles.input} ${styles.roomNote}`}
+                  value={room.note}
+                  onChange={(e) => patchRoom(room.id, { note: e.target.value })}
+                  placeholder="這一間的備註（例：含水費、租約到 116/3）"
+                  aria-label={`${room.name || `第 ${i + 1} 間`} 備註`}
+                />
+                {isBad && <p className={styles.rowMsg} role="alert">這個金額看不懂，先當 0 算。請只打數字（例：8500）。</p>}
+              </div>
+            );
+          })}
+          <div className={styles.btnRow}>
+            <button
+              type="button"
+              className={styles.ghost}
+              disabled={sheet.rooms.length >= MAX_ROOMS}
+              onClick={() => setRooms((rs) => [...rs, emptyRoom(rs.length)])}
+            >
+              ＋ 加一間
+            </button>
+          </div>
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.h2}>④ 備註（雜支費用明細）</h2>
+          <textarea
+            className={`${styles.input} ${styles.noteArea}`}
+            value={sheet.note}
+            onChange={(e) => patchSheet({ note: e.target.value })}
+            placeholder={"一行寫一項，怎麼換行紙上就怎麼換行。例：\n公共電費 每月約 1,200 元\n網路 每月 999 元\n房屋稅＋地價稅 每年約 18,000 元"}
+            rows={6}
+            aria-label="備註（雜支費用明細）"
+          />
+          <p className={styles.hint}>這裡寫的只會照印，<b>不會從投報率裡扣掉</b>。</p>
+        </section>
+
+        <section className={`${styles.card} ${styles.actions}`}>
+          <div className={styles.result} role="status">
+            <span className={styles.resultLabel}>投報率</span>
+            <span className={styles.resultNum}>{result.yieldPct != null ? `${fmtPct(result.yieldPct)}%` : "—"}</span>
+            <span className={styles.resultSub}>
+              {result.yieldPct != null
+                ? `年租金 ${fmtInt(result.annual)} 元 ÷ 開價 ${fmtWan(result.priceWan as number)} 萬`
+                : result.priceWan == null
+                  ? "填了開價就會算出來"
+                  : "填了租金就會算出來"}
+            </span>
+          </div>
+          <button type="button" className={styles.primary} onClick={doPrint}>
+            <Icon name="print" size={16} /> 列印／存成 PDF
+          </button>
+          <p className={styles.hint}>
+            列印視窗的「目的地」選「另存為 PDF」，「頁首及頁尾」請取消勾選。
+          </p>
+        </section>
+      </div>
+
+      {/* ================= 紙本預覽（印出來的就是這一塊） ================= */}
+      <div className={styles.stage}>
+        <div className={styles.sheet}>
+          <div className={styles.paper}>
+            <div className={styles.title}>套房投報率試算表</div>
+
+            <div className={styles.meta}>
+              <div className={styles.metaRow}>
+                <span className={styles.metaKey}>案　　名</span>
+                <span className={styles.metaVal}>{sheet.name.trim()}</span>
+              </div>
+              {sheet.address.trim() && (
+                <div className={styles.metaRow}>
+                  <span className={styles.metaKey}>地　　址</span>
+                  <span className={styles.metaVal}>{sheet.address.trim()}</span>
+                </div>
+              )}
+              <div className={styles.metaRow}>
+                <span className={styles.metaKey}>製表日期</span>
+                <span className={styles.metaVal}>{sheet.date.trim()}</span>
+              </div>
+            </div>
+
+            <table className={styles.rooms}>
+              <colgroup>
+                <col style={{ width: "9%" }} />
+                <col style={{ width: "23%" }} />
+                <col style={{ width: "22%" }} />
+                <col />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>編號</th>
+                  <th>房間</th>
+                  <th>月租金（元）</th>
+                  <th>備註</th>
+                </tr>
+              </thead>
+              <tbody>
+                {printRooms.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className={styles.tdEmpty}>在左邊「③ 每間租金」填，這裡就會出現。</td>
+                  </tr>
+                ) : (
+                  printRooms.map((room, i) => {
+                    const amt = parseAmount(room.rent);
+                    return (
+                      <tr key={room.id}>
+                        <td>{i + 1}</td>
+                        <td>{room.name.trim()}</td>
+                        <td className={styles.tdNum}>{amt.value != null && !amt.blank ? fmtInt(amt.value) : ""}</td>
+                        <td className={styles.tdNote}>{room.note.trim()}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2} className={styles.tdSum}>每月租金合計（共 {printRooms.length} 間）</td>
+                  <td className={`${styles.tdNum} ${styles.tdSum}`}>{fmtInt(result.monthly)}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+
+            <div className={styles.calc}>
+              <div className={styles.calcRow}>
+                <span className={styles.calcKey}>開　　價</span>
+                <span className={styles.calcVal}>{result.priceWan != null ? `${fmtWan(result.priceWan)} 萬元` : ""}</span>
+              </div>
+              <div className={styles.calcRow}>
+                <span className={styles.calcKey}>每年租金收入</span>
+                <span className={styles.calcVal}>
+                  {result.monthly > 0 ? (
+                    <>
+                      {fmtInt(result.annual)} 元
+                      <span className={styles.calcHow}>（{fmtInt(result.monthly)} 元 × 12 個月，約 {fmtYuanAsWan(result.annual)} 萬）</span>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
+              </div>
+              <div className={`${styles.calcRow} ${styles.calcMain}`}>
+                <span className={styles.calcKey}>投 報 率</span>
+                <span className={styles.calcVal}>
+                  {result.yieldPct != null ? (
+                    <>
+                      <b className={styles.pct}>{fmtPct(result.yieldPct)}%</b>
+                      <span className={styles.calcHow}>（每年租金收入 ÷ 開價）</span>
+                    </>
+                  ) : (
+                    ""
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className={styles.noteBox}>
+              <div className={styles.noteLabel}>備註（雜支費用明細）</div>
+              <div className={styles.noteText}>{sheet.note.trim()}</div>
+            </div>
+
+            <div className={styles.foot}>
+              <p>
+                ※ 本表依現況租金與開價試算，未扣除稅費、修繕、管理、空置等支出，僅供參考；實際收益以租約內容與成交價格為準。
+              </p>
+              <p>
+                {OWNER.title}　{OWNER.name}　{OWNER.phone}
+              </p>
+              <p>
+                {OWNER.brokerage}　經紀人 {OWNER.brokerName} {OWNER.brokerLicense}　營業員 {OWNER.salespersonLicense}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
