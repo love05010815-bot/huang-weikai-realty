@@ -25,6 +25,9 @@ export type YieldRoom = { id: string; name: string; rent: string; note: string }
 
 export type YieldExpense = { id: string; name: string; amount: string; per: "room" | "month" | "year" };
 
+/** 照片：這裡只記 id 與說明文字，圖檔本身在瀏覽器的 IndexedDB（見 app/admin/yield/photoStore.ts） */
+export type YieldPhoto = { id: string; caption: string };
+
 export type YieldSheet = {
   id: string;
   /** 案名（印在紙上，也是 PDF 檔名） */
@@ -35,6 +38,8 @@ export type YieldSheet = {
   rooms: YieldRoom[];
   /** 雜支：有列金額的會從淨投報率扣掉 */
   expenses: YieldExpense[];
+  /** 房屋照片，印在第二頁 */
+  photos: YieldPhoto[];
   /** 整張表的文字備註（只印不算） */
   note: string;
   /** 製表日期，印在紙上，可以自己改 */
@@ -47,6 +52,8 @@ export type YieldStore = { sheets: YieldSheet[]; currentId: string };
 export const MAX_SHEETS = 200;
 export const MAX_ROOMS = 60;
 export const MAX_EXPENSES = 30;
+/** 照片最多 6 張：第二頁 2 欄 × 3 列剛好一張 A4 */
+export const MAX_PHOTOS = 6;
 
 let seq = 0;
 export function newId(prefix: string): string {
@@ -213,6 +220,7 @@ export function emptySheet(now: Date = new Date()): YieldSheet {
     price: "",
     rooms: [0, 1, 2, 3, 4].map(emptyRoom),
     expenses: [],
+    photos: [],
     note: "",
     date: rocDate(now),
     updatedAt: now.getTime(),
@@ -227,6 +235,8 @@ export function cloneSheet(src: YieldSheet, now: Date = new Date()): YieldSheet 
     name: src.name ? `${src.name}（複製）` : "",
     rooms: src.rooms.map((r) => ({ ...r, id: newId("r") })),
     expenses: src.expenses.map((e) => ({ ...e, id: newId("e") })),
+    // 照片換新 id、順序不變 —— 圖檔由畫面那邊照同樣順序複製一份（兩張表各有各的，刪一張不會連到另一張）
+    photos: src.photos.map((p) => ({ ...p, id: newId("p") })),
     updatedAt: now.getTime(),
   };
 }
@@ -257,6 +267,13 @@ export function reviveStore(raw: unknown, now: Date = new Date()): YieldStore {
             .filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
             .map((e) => ({ id: str(e.id) || newId("e"), name: str(e.name), amount: str(e.amount), per: e.per === "year" ? "year" : e.per === "room" ? "room" : "month" }))
         : [];
+      // 2026-12-09 以前存的表沒有 photos 欄位 → 補成空的；沒有 id 的照片找不到圖檔，直接丟掉
+      const photos: YieldPhoto[] = Array.isArray(s.photos)
+        ? s.photos
+            .filter((p): p is Record<string, unknown> => !!p && typeof p === "object" && typeof p.id === "string" && p.id !== "")
+            .slice(0, MAX_PHOTOS)
+            .map((p) => ({ id: str(p.id), caption: str(p.caption) }))
+        : [];
       sheets.push({
         id,
         name: str(s.name),
@@ -264,6 +281,7 @@ export function reviveStore(raw: unknown, now: Date = new Date()): YieldStore {
         price: str(s.price),
         rooms,
         expenses,
+        photos,
         note: str(s.note),
         date: str(s.date),
         updatedAt: typeof s.updatedAt === "number" && Number.isFinite(s.updatedAt) ? s.updatedAt : now.getTime(),

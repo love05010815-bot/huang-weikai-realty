@@ -7,12 +7,15 @@
  *    換一台電腦或手機看不到（要跨裝置得改存資料庫，那是另一件事）。
  * ⚠️ 右邊那張紙是純文字不是輸入框：備註要能自動換行、列印時也不會有灰色提示字印進 PDF。
  * ⚠️ 算法只在 `src/lib/suite-yield.ts`，這裡不要自己算。
+ * ⚠️ 照片（2026-12-09）：表格只記照片 id 與說明，圖檔在 IndexedDB（`photoStore.ts`），印在第二頁、兩版都印。
+ *    圖檔存不進去（無痕視窗）時照片仍留在這個分頁裡可以印，只是關掉就沒了 —— 會明講。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Icon } from "@/app/admin/_ui/icons";
 import { OWNER } from "@/config/owner";
 import {
   MAX_EXPENSES,
+  MAX_PHOTOS,
   MAX_ROOMS,
   MAX_SHEETS,
   calcYield,
@@ -21,7 +24,9 @@ import {
   emptyRoom,
   expenseBreakdown,
   listedRooms,
+  newId,
   type YieldExpense,
+  type YieldPhoto,
   emptySheet,
   fmtInt,
   fmtPct,
@@ -33,6 +38,7 @@ import {
   type YieldSheet,
   type YieldStore,
 } from "@/lib/suite-yield";
+import { deletePhotos, getPhoto, putPhoto, shrinkImage } from "./photoStore";
 import styles from "./yield.module.css";
 
 const STORE_KEY = "suite-yield-v1";
@@ -64,6 +70,48 @@ export default function YieldManager() {
     }
   }, [store]);
 
+  // ---- 照片：id → 這個分頁裡的 blob URL（""＝找過了、這台瀏覽器沒有這張的圖檔） ----
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [photoMsg, setPhotoMsg] = useState("");
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const urlsRef = useRef(urls);
+  urlsRef.current = urls;
+
+  const curPhotos = store ? (store.sheets.find((s) => s.id === store.currentId) ?? store.sheets[0]).photos : [];
+  const photoKey = curPhotos.map((p) => p.id).join(",");
+  useEffect(() => {
+    if (!photoKey) return;
+    let dead = false;
+    const need = photoKey.split(",").filter((id) => !(id in urlsRef.current));
+    if (need.length === 0) return;
+    (async () => {
+      const got: Record<string, string> = {};
+      for (const id of need) {
+        try {
+          const blob = await getPhoto(id);
+          got[id] = blob ? URL.createObjectURL(blob) : "";
+        } catch {
+          got[id] = "";
+        }
+      }
+      if (dead) {
+        Object.values(got).forEach((u) => u && URL.revokeObjectURL(u));
+        return;
+      }
+      setUrls((m) => ({ ...got, ...m }));
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [photoKey]);
+  useEffect(
+    () => () => {
+      Object.values(urlsRef.current).forEach((u) => u && URL.revokeObjectURL(u));
+    },
+    [],
+  );
+
   if (!store) return <p className={styles.hint}>讀取中…</p>;
 
   const sheet = store.sheets.find((s) => s.id === store.currentId) ?? store.sheets[0];
@@ -89,16 +137,108 @@ export default function YieldManager() {
       return next;
     });
 
+  // 照片的增刪是非同步的（縮圖、寫 IndexedDB），做完時他可能已經切到別張表 —— 一律指名哪一張，不用當下的 sheet
+  const setPhotosOf = (sheetId: string, fn: (list: YieldPhoto[]) => YieldPhoto[]) =>
+    setStore((st) =>
+      st ? { ...st, sheets: st.sheets.map((s) => (s.id === sheetId ? { ...s, photos: fn(s.photos), updatedAt: Date.now() } : s)) } : st,
+    );
+  const forgetUrls = (ids: string[]) =>
+    setUrls((m) => {
+      const next = { ...m };
+      for (const id of ids) {
+        if (next[id]) URL.revokeObjectURL(next[id]);
+        delete next[id];
+      }
+      return next;
+    });
+
+  async function onPickPhotos(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = ""; // 同一張可以再選一次
+    if (files.length === 0) return;
+    const sheetId = sheet.id;
+    const room = MAX_PHOTOS - sheet.photos.length;
+    const imgs = files.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+    const take = imgs.slice(0, Math.max(0, room));
+    setPhotoBusy(true);
+    setPhotoMsg("");
+    let added = 0;
+    let unreadable = 0;
+    let notSaved = 0;
+    for (const file of take) {
+      let blob: Blob;
+      try {
+        blob = await shrinkImage(file);
+      } catch {
+        unreadable += 1;
+        continue;
+      }
+      const id = newId("p");
+      try {
+        await putPhoto(id, blob);
+      } catch {
+        notSaved += 1; // 存不進去也照樣放上去，這個分頁還開著就印得出來
+      }
+      const url = URL.createObjectURL(blob);
+      setUrls((m) => ({ ...m, [id]: url }));
+      setPhotosOf(sheetId, (list) => (list.length >= MAX_PHOTOS ? list : [...list, { id, caption: "" }]));
+      added += 1;
+    }
+    setPhotoBusy(false);
+    const parts: string[] = [];
+    if (added > 0) parts.push(`已放上 ${added} 張`);
+    if (unreadable > 0) parts.push(`${unreadable} 張讀不了（iPhone 的 HEIC 檔請先轉成 JPG）`);
+    if (files.length - imgs.length > 0) parts.push(`${files.length - imgs.length} 個不是照片、沒有放`);
+    if (imgs.length > take.length) parts.push(`最多 ${MAX_PHOTOS} 張，多的 ${imgs.length - take.length} 張沒有放`);
+    if (notSaved > 0) parts.push(`${notSaved} 張存不進這個瀏覽器（可能是無痕視窗），關掉分頁就沒了，請先存成 PDF`);
+    setPhotoMsg(parts.join("；"));
+  }
+  function removePhoto(id: string) {
+    setPhotosOf(sheet.id, (list) => list.filter((p) => p.id !== id));
+    forgetUrls([id]);
+    deletePhotos([id]).catch(() => {});
+    setPhotoMsg("");
+  }
+  const patchPhoto = (id: string, caption: string) =>
+    setPhotosOf(sheet.id, (list) => list.map((p) => (p.id === id ? { ...p, caption } : p)));
+  const movePhoto = (idx: number, dir: -1 | 1) =>
+    setPhotosOf(sheet.id, (list) => {
+      const to = idx + dir;
+      if (to < 0 || to >= list.length) return list;
+      const next = [...list];
+      [next[idx], next[to]] = [next[to], next[idx]];
+      return next;
+    });
+
   function addSheet() {
     const s = emptySheet();
     setStore((st) => (st ? { sheets: [s, ...st.sheets], currentId: s.id } : st));
   }
-  function copySheet() {
+  async function copySheet() {
     const s = cloneSheet(sheet);
+    // 圖檔照同樣順序各複製一份（cloneSheet 給了新 id）；複製不成的那張就不帶過去，不留一格破圖
+    const kept: YieldPhoto[] = [];
+    for (let i = 0; i < s.photos.length; i += 1) {
+      try {
+        const blob = await getPhoto(sheet.photos[i].id);
+        if (!blob) continue;
+        await putPhoto(s.photos[i].id, blob);
+        kept.push(s.photos[i]);
+      } catch {
+        /* 這張不帶 */
+      }
+    }
+    const lost = s.photos.length - kept.length;
+    s.photos = kept;
     setStore((st) => (st ? { sheets: [s, ...st.sheets], currentId: s.id } : st));
+    setPhotoMsg(lost > 0 ? `有 ${lost} 張照片沒能複製過來，請在新的這張重新選。` : "");
   }
   function delSheet() {
-    if (!window.confirm(`刪掉「${sheet.name || "未命名"}」這一張？刪了救不回來。`)) return;
+    if (!window.confirm(`刪掉「${sheet.name || "未命名"}」這一張？${sheet.photos.length > 0 ? "照片也會一起刪掉，" : ""}刪了救不回來。`)) return;
+    const gone = sheet.photos.map((p) => p.id);
+    forgetUrls(gone);
+    deletePhotos(gone).catch(() => {});
+    setPhotoMsg("");
     setStore((st) => {
       if (!st) return st;
       const rest = st.sheets.filter((s) => s.id !== sheet.id);
@@ -123,6 +263,9 @@ export default function YieldManager() {
   const full = store.sheets.length >= MAX_SHEETS;
   const printExpenses = sheet.expenses.filter((e) => e.name.trim() || e.amount.trim());
   const printRooms = listedRooms(sheet.rooms);
+  const photoCount = sheet.photos.length;
+  // 第二頁的排法：1～2 張一欄、3 張以上兩欄；列高跟著張數走，6 張剛好一張 A4
+  const photoLayout = photoCount <= 1 ? styles.ph1 : photoCount === 2 ? styles.ph2 : photoCount <= 4 ? styles.ph4 : styles.ph6;
 
   return (
     <div className={styles.wrap}>
@@ -135,7 +278,10 @@ export default function YieldManager() {
           <select
             className={styles.input}
             value={sheet.id}
-            onChange={(e) => setStore((st) => (st ? { ...st, currentId: e.target.value } : st))}
+            onChange={(e) => {
+              setPhotoMsg("");
+              setStore((st) => (st ? { ...st, currentId: e.target.value } : st));
+            }}
             aria-label="選擇已存的試算表"
           >
             {store.sheets.map((s) => {
@@ -329,6 +475,55 @@ export default function YieldManager() {
             aria-label="備註"
           />
           <p className={styles.hint}>這裡寫的只會照印，<b>不會算進去</b>；要扣的金額請填在上面的「④ 雜支費用」。</p>
+        </section>
+
+        <section className={styles.card}>
+          <h2 className={styles.h2}>
+            ⑥ 房屋照片 <span className={styles.count}>{photoCount}／{MAX_PHOTOS} 張</span>
+          </h2>
+          <p className={styles.hint} style={{ marginTop: 0 }}>
+            照片印在<b>第二頁</b>，客戶版、同事版都會印；沒放照片就只有一頁。照片跟表格一樣只存在這台裝置的這個瀏覽器，不會上傳。
+          </p>
+          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onPickPhotos} />
+          {sheet.photos.map((ph, i) => (
+            <div key={ph.id} className={styles.photoRow}>
+              {urls[ph.id] ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.thumb} src={urls[ph.id]} alt={ph.caption || `第 ${i + 1} 張照片`} />
+              ) : (
+                <span className={`${styles.thumb} ${styles.thumbMiss}`}>{ph.id in urls ? "圖檔不在" : "…"}</span>
+              )}
+              <div className={styles.photoBody}>
+                <div className={styles.roomTop}>
+                  <input
+                    className={`${styles.input} ${styles.roomName}`}
+                    value={ph.caption}
+                    onChange={(e) => patchPhoto(ph.id, e.target.value)}
+                    placeholder="說明（例：外觀、2F-A）"
+                    aria-label={`第 ${i + 1} 張照片的說明`}
+                  />
+                  <button type="button" className={styles.iconBtn} onClick={() => movePhoto(i, -1)} disabled={i === 0} aria-label={`第 ${i + 1} 張往前移`} title="往前移">
+                    <Icon name="chevronUp" size={15} />
+                  </button>
+                  <button type="button" className={styles.iconBtn} onClick={() => movePhoto(i, 1)} disabled={i === photoCount - 1} aria-label={`第 ${i + 1} 張往後移`} title="往後移">
+                    <Icon name="chevronDown" size={15} />
+                  </button>
+                  <button type="button" className={styles.iconBtn} onClick={() => removePhoto(ph.id)} aria-label={`刪除第 ${i + 1} 張照片`} title="刪除這一張">
+                    <Icon name="close" size={15} />
+                  </button>
+                </div>
+                {ph.id in urls && !urls[ph.id] && (
+                  <p className={styles.rowMsg} role="alert">這台瀏覽器找不到這張的圖檔（可能清過瀏覽器資料），紙上不會印。請刪掉重新選。</p>
+                )}
+              </div>
+            </div>
+          ))}
+          <div className={styles.btnRow}>
+            <button type="button" className={styles.ghost} disabled={photoCount >= MAX_PHOTOS || photoBusy} onClick={() => fileRef.current?.click()}>
+              {photoBusy ? "處理中…" : photoCount >= MAX_PHOTOS ? `已經 ${MAX_PHOTOS} 張，滿了` : "＋ 選照片（可一次選多張）"}
+            </button>
+          </div>
+          {photoMsg && <p className={styles.warn} role="status">{photoMsg}</p>}
         </section>
 
         <section className={`${styles.card} ${styles.actions}`}>
@@ -566,6 +761,29 @@ export default function YieldManager() {
               </div>
             )}
           </div>
+
+          {photoCount > 0 && (
+            <div className={`${styles.paper} ${styles.photoPaper}`}>
+              <div className={styles.title}>房屋照片</div>
+              {sheet.name.trim() && (
+                <div className={styles.metaRow}>
+                  <span className={styles.metaKey}>案　　名</span>
+                  <span className={styles.metaVal}>{sheet.name.trim()}</span>
+                </div>
+              )}
+              <div className={`${styles.photoGrid} ${photoLayout}`}>
+                {sheet.photos.map((ph, i) =>
+                  urls[ph.id] ? (
+                    <figure key={ph.id} className={styles.photoCell}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img className={styles.photoImg} src={urls[ph.id]} alt={ph.caption || `第 ${i + 1} 張照片`} />
+                      {ph.caption.trim() && <figcaption className={styles.photoCap}>{ph.caption.trim()}</figcaption>}
+                    </figure>
+                  ) : null,
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

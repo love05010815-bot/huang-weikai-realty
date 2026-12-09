@@ -200,4 +200,17 @@ t("紙上三格：每間／每月／每年互相換算（9 間）", () => {
   assert.equal(expenseBreakdown({ amount: "一千", per: "month" }, 9), null);
 });
 
+t("照片：舊資料沒有 photos → 空陣列；沒 id 的丟掉、最多 6 張；複製換新 id、順序與說明不變", () => {
+  const many = Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, caption: `第 ${i + 1} 張` }));
+  const st = reviveStore({ sheets: [{ id: "a", rooms: [] }, { id: "b", rooms: [], photos: [{ caption: "沒 id" }, 7, ...many] }] });
+  assert.deepEqual(st.sheets[0].photos, []);
+  assert.equal(st.sheets[1].photos.length, 6);
+  assert.deepEqual(st.sheets[1].photos[0], { id: "p0", caption: "第 1 張" });
+  assert.deepEqual(emptySheet().photos, []);
+  const c = cloneSheet(st.sheets[1]);
+  assert.equal(c.photos.length, 6);
+  assert.deepEqual(c.photos.map((p) => p.caption), st.sheets[1].photos.map((p) => p.caption));
+  assert.ok(c.photos.every((p, i) => p.id !== st.sheets[1].photos[i].id));
+});
+
 console.log(`\ncheck:yield 全部通過（${n} 項）`);
