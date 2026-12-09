@@ -131,6 +131,8 @@
 }
 .lineText { margin: 0; font-size: 17px; line-height: 1.75; color: var(--adm-text); }
 .lineFoot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.toneCasual, .tonePro { font-weight: 700; color: var(--adm-text-sub); }
+.tonePro { color: var(--adm-brand-deep); }
 .copied { flex: 0 0 auto; font-size: 13px; color: var(--adm-success); }
 .copyFail { flex: 0 0 auto; font-size: 13px; color: var(--adm-danger); }
 .lineMeta { flex: 1 1 auto; font-size: 12px; color: var(--adm-text-mute); }

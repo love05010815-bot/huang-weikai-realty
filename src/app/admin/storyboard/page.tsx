@@ -44,7 +44,7 @@ export default async function StoryboardPage({ searchParams }: { searchParams: P
           <Icon name="camera" size={22} /> 開箱介紹詞
         </h1>
         <p className={styles.lede}>
-          把房子全室的照片或影片一次傳上來，回來每個場景都有 <b>五種版本的介紹詞</b>（每句大約 30–50 字），挑順口的念。
+          把房子全室的照片或影片一次傳上來，回來每個場景都有 <b>五種版本的介紹詞</b>（兩句口語、三句專業，每句大約 30–50 字），挑順口的念。
           影片只會在你的手機裡截幾張畫面傳上來，<b>影片本身不上傳</b>。
         </p>
       </header>

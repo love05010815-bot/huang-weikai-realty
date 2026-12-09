@@ -53,6 +53,15 @@ export const SPACE_LABELS = [
 
 /** 每個場景固定幾種版本（他指定五種） */
 export const VERSIONS_PER_SCENE = 5;
+/**
+ * 五版的口吻分配（2026-12-09 他指定）：「保留目前的口吻兩個版本，另外三個版本給我專業一點的口吻」。
+ * 約定：lines 前兩句＝口語（像對客戶介紹、平易近人），後三句＝專業（格局、採光、動線、建材的講法）。
+ */
+export const CASUAL_VERSIONS = 2;
+/** 第 i 句（0 起算）的口吻標籤：「口語 1」「專業 2」 */
+export function versionLabel(i: number): string {
+  return i < CASUAL_VERSIONS ? `口語 ${i + 1}` : `專業 ${i - CASUAL_VERSIONS + 1}`;
+}
 /** 他要的長度：大約 30–50 字（只數要念的字） */
 export const LINE_MIN = 30;
 export const LINE_MAX = 50;
@@ -134,7 +143,7 @@ export function parseShootResult(input: unknown): ParseOutcome {
 
 /** 一個場景的五版排成純文字（給「複製五版」用） */
 export function sceneText(scene: Scene): string {
-  return [`【${scene.space}】`, ...scene.lines.map((l, i) => `${i + 1}. ${l}`)].join("\n");
+  return [`【${scene.space}】`, ...scene.lines.map((l, i) => `${versionLabel(i)}｜${l}`)].join("\n");
 }
 
 /** 全部場景排成純文字（給「複製全部」用，貼到備忘錄也看得懂） */

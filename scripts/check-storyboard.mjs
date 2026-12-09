@@ -93,7 +93,8 @@ t("複製用的文字：一個場景＝場景名＋五句編號；全部＝場�
   const one = sceneText(r.scenes[0]).split("\n");
   assert.equal(one.length, 6);
   assert.equal(one[0], "【客廳＋餐廳】");
-  assert.ok(one[5].startsWith("5. "));
+  assert.ok(one[1].startsWith("口語 1｜") && one[2].startsWith("口語 2｜"));
+  assert.ok(one[3].startsWith("專業 1｜") && one[5].startsWith("專業 3｜"));
   assert.ok(resultText(r).includes("\n\n【主臥】"));
 });
 t("編號：6 碼、沒有 0/O/1/I；亂打的不認", () => {

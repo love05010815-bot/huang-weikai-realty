@@ -31,6 +31,8 @@ import {
   resultText,
   sceneText,
   spokenLength,
+  versionLabel,
+  CASUAL_VERSIONS,
   type ClipView,
   type ProjectView,
 } from "@/lib/shoot-plan";
@@ -535,7 +537,7 @@ function ResultCard({ project }: { project: ProjectView }) {
       <h2 className={styles.h2}>
         <Icon name="video" size={16} /> 場景介紹詞
         <span className={styles.count}>
-          {fmtDate(project.resultAt)} 寫好・{result.scenes.length} 個場景、每個 {result.scenes[0]?.lines.length ?? 0} 種版本
+          {fmtDate(project.resultAt)} 寫好・{result.scenes.length} 個場景、每個 {CASUAL_VERSIONS} 句口語＋{(result.scenes[0]?.lines.length ?? 0) - CASUAL_VERSIONS} 句專業
         </span>
       </h2>
       {result.note ? <p className={styles.hint}>{result.note}</p> : null}
@@ -578,7 +580,7 @@ function ResultCard({ project }: { project: ProjectView }) {
                       <p className={styles.lineText}>{line}</p>
                       <div className={styles.lineFoot}>
                         <span className={styles.lineMeta}>
-                          版本 {li + 1}・{n} 字{n < LINE_MIN || n > LINE_MAX ? `（超出 ${LINE_MIN}–${LINE_MAX}）` : ""}
+                          <b className={li < CASUAL_VERSIONS ? styles.toneCasual : styles.tonePro}>{versionLabel(li)}</b>・{n} 字{n < LINE_MIN || n > LINE_MAX ? `（超出 ${LINE_MIN}–${LINE_MAX}）` : ""}
                         </span>
                         {said(`s${si}:${li}`)}
                         <button type="button" className={styles.copyBtn} onClick={() => copy(`s${si}:${li}`, line)}>
