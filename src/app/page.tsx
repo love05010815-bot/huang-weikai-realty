@@ -659,13 +659,13 @@ export default async function HomePage() {
         {/* ---------------- 預約諮詢（2026-09-08 第二版：人像＋三步＋三顆按鈕） ----------------
             系統擁有者：「把首頁最下方的預約諮詢改的再淺顯易懂，不要太複雜，並加上我的這張示意圖，重新編排規劃」。
             之前是兩張卡（左：預約三步驟卡、右：電話／LINE／服務區域三列＋兩顆按鈕），字多又重複。
-            現在：左邊他給的人像（圖上手寫「每一個家的故事都有開始／而我，陪你找到答案／房產找瑋凱 安心不踩雷」，
-            那些字是畫在圖上的），右邊一句標題、一句說明、三步各一行、三顆按鈕（線上預約／加 LINE／打電話），
+            現在：左邊他給的人像（字都畫在圖上），右邊一句標題、一句說明、三步各一行、三顆按鈕（線上預約／加 LINE／打電話），
             最底下一行服務區域＋LINE ID。860px 以下人像在上置中、文字置中、按鈕滿寬直排。
-            圖檔 public/booking-portrait-2026-10.jpg（900×1401，2026-10-19 從他給的 PNG 原檔
-            「房產找瑋凱，安心不踩雷.png」1005×1565 壓的，原檔備份在 D:\Agent-os\_photos_original、不進 repo）。
+            圖檔 public/booking-portrait-2026-12.webp（1005×1565，2026-12-09 他換的新版：米色底、
+            「台中海線房產專家 黃瑋凱／房產找瑋凱｜安心不踩雷／沙鹿・梧棲・清水・龍井／買房・賣房・稅費諮詢・資金配置／
+            讓每一次房產決定，都有方向。」，跟首頁 banner 同一套視覺；他給的檔原樣放、沒重壓）。
+            上一張 booking-portrait-2026-10.jpg（深色底手寫字那版）檔案留著沒人用。
             ⚠️ 換圖要**換新檔名**（瀏覽器與 LINE 會照網址快取好幾天，同名換檔客戶看到的還是舊的），直式都行。
-            這張跟 2026-09-08 那版（booking-portrait.jpg，已刪）構圖、文字完全一樣，只是原檔解析度高、字比較清楚。
             三步的字要跟 /card/booking 的流程對得上：挑時間 → 留姓名電話 → 送出成立；不要寫「幾秒完成」這種承諾。 */}
         <section id="booking" className={`${styles.section} ${styles.contact} ${styles.band}`}>
           <SectionWave />
@@ -674,10 +674,10 @@ export default async function HomePage() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 className={styles.bookingPhotoImg}
-                src="/booking-portrait-2026-10.jpg"
-                alt={`${OWNER.name}——每一個家的故事都有開始，而我，陪你找到答案。房產找瑋凱，安心不踩雷`}
-                width={900}
-                height={1401}
+                src="/booking-portrait-2026-12.webp"
+                alt={`台中海線房產專家 ${OWNER.name}｜房產找瑋凱，安心不踩雷｜沙鹿・梧棲・清水・龍井｜買房、賣房、稅費諮詢、資金配置｜讓每一次房產決定，都有方向。`}
+                width={1005}
+                height={1565}
                 loading="lazy"
               />
             </div>
