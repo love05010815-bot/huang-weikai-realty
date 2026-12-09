@@ -151,6 +151,23 @@ export function resultText(result: ShootResult): string {
   return result.scenes.map(sceneText).join("\n\n");
 }
 
+/**
+ * 導出成文字檔的內容（2026-12-09 他要「導出成文字檔傳送到 LINE」）。
+ * 開頭帶房子名稱；純文字、不放網址與編號以外的東西，貼到哪裡都看得懂。
+ */
+export function exportText(p: { name: string; result: ShootResult }): string {
+  const head = [`${p.name}｜開箱介紹詞`, `${p.result.scenes.length} 個場景，每個 ${CASUAL_VERSIONS} 句口語＋${VERSIONS_PER_SCENE - CASUAL_VERSIONS} 句專業`];
+  const parts = [head.join("\n"), resultText(p.result)];
+  if (p.result.note) parts.push(`※ ${p.result.note}`);
+  return parts.join("\n\n") + "\n";
+}
+
+/** 文字檔檔名：房子名稱去掉檔名不能用的字 */
+export function exportFileName(name: string): string {
+  const safe = name.replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+  return `${safe || "開箱"}_介紹詞.txt`;
+}
+
 /** 案子編號：6 碼、不含容易看錯的 0/O/1/I */
 export function newProjectId(rand: () => number = Math.random): string {
   const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

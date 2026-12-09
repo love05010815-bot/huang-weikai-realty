@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import {
   MAX_FRAMES_PER_CLIP,
+  exportFileName,
+  exportText,
   frameTimes,
   handoffSentence,
   isProjectId,
@@ -96,6 +98,15 @@ t("複製用的文字：一個場景＝場景名＋五句編號；全部＝場�
   assert.ok(one[1].startsWith("口語 1｜") && one[2].startsWith("口語 2｜"));
   assert.ok(one[3].startsWith("專業 1｜") && one[5].startsWith("專業 3｜"));
   assert.ok(resultText(r).includes("\n\n【主臥】"));
+});
+t("導出文字檔：開頭是房子名稱、有每個場景與提醒；檔名去掉不能用的字", () => {
+  const result = parseShootResult(good).result;
+  const txt = exportText({ name: "清水協和丰景", result });
+  assert.ok(txt.startsWith("清水協和丰景｜開箱介紹詞\n1 個場景，每個 2 句口語＋3 句專業\n\n【客廳＋餐廳】\n口語 1｜"));
+  assert.ok(txt.includes("專業 3｜") && txt.endsWith("※ 整體提醒\n"));
+  assert.ok(!exportText({ name: "x", result: { ...result, note: "" } }).includes("※"));
+  assert.equal(exportFileName("梧棲 A/B:社區?"), "梧棲_A_B_社區_介紹詞.txt");
+  assert.equal(exportFileName("  "), "開箱_介紹詞.txt");
 });
 t("編號：6 碼、沒有 0/O/1/I；亂打的不認", () => {
   for (let i = 0; i < 200; i++) assert.ok(isProjectId(newProjectId()));

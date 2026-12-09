@@ -33,6 +33,8 @@ import {
   spokenLength,
   versionLabel,
   CASUAL_VERSIONS,
+  exportFileName,
+  exportText,
   type ClipView,
   type ProjectView,
 } from "@/lib/shoot-plan";
@@ -520,7 +522,43 @@ function ResultCard({ project }: { project: ProjectView }) {
   const result = project.result;
   // 訊息印在被按的那一句／那個場景上（key：「s場景」或「s場景:版本」或「all」）
   const [copied, setCopied] = useState<{ key: string; ok: boolean } | null>(null);
+  const [fileMsg, setFileMsg] = useState<{ ok: boolean; text: string } | null>(null);
   if (!result) return null;
+
+  // 文字檔：開頭加 BOM，Windows 記事本與 LINE 電腦版打開才不會變亂碼
+  const makeFile = () =>
+    new File(["﻿" + exportText({ name: project.name, result })], exportFileName(project.name), { type: "text/plain" });
+
+  function onDownload() {
+    const file = makeFile();
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setFileMsg({ ok: true, text: `已下載「${file.name}」，到 LINE 聊天室按「＋」→ 檔案，選它傳出去。` });
+  }
+
+  /** 手機：跳出系統的分享選單，選 LINE 就把文字檔傳過去；這支瀏覽器不支援分享檔案就改成下載。 */
+  async function onShare() {
+    const file = makeFile();
+    const data = { files: [file], title: file.name };
+    if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare(data)) {
+      try {
+        await navigator.share(data);
+        setFileMsg({ ok: true, text: "分享選單開過了；在裡面選 LINE、再選要傳給誰。" });
+      } catch (e) {
+        // 他自己按取消不算錯
+        if (e instanceof DOMException && e.name === "AbortError") setFileMsg(null);
+        else setFileMsg({ ok: false, text: "分享選單開不起來，改按旁邊的「下載文字檔」再從 LINE 傳。" });
+      }
+      return;
+    }
+    onDownload();
+  }
 
   async function copy(key: string, text: string) {
     setCopied({ key, ok: await copyText(text) });
@@ -542,11 +580,18 @@ function ResultCard({ project }: { project: ProjectView }) {
       </h2>
       {result.note ? <p className={styles.hint}>{result.note}</p> : null}
       <div className={styles.btnRow}>
+        <button type="button" className={styles.primary} onClick={onShare}>
+          <Icon name="upload" size={16} /> 傳到 LINE（文字檔）
+        </button>
+        <button type="button" className={styles.ghost} onClick={onDownload}>
+          下載文字檔
+        </button>
         <button type="button" className={styles.ghost} onClick={() => copy("all", resultText(result))}>
           <Icon name="copy" size={14} /> 複製全部
         </button>
         {said("all")}
       </div>
+      {fileMsg ? <p className={fileMsg.ok ? styles.ok : styles.err}>{fileMsg.text}</p> : null}
       <ol className={styles.scenes}>
         {result.scenes.map((sc, si) => {
           // 這個場景對應的畫面：每段拿中間那一張
