@@ -529,7 +529,7 @@ function ResultCard({ project }: { project: ProjectView }) {
   const makeFile = () =>
     new File(["﻿" + exportText({ name: project.name, result })], exportFileName(project.name), { type: "text/plain" });
 
-  function onDownload() {
+  function onDownload(desktop = false) {
     const file = makeFile();
     const url = URL.createObjectURL(file);
     const a = document.createElement("a");
@@ -539,13 +539,25 @@ function ResultCard({ project }: { project: ProjectView }) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setFileMsg({ ok: true, text: `已下載「${file.name}」，到 LINE 聊天室按「＋」→ 檔案，選它傳出去。` });
+    setFileMsg({
+      ok: true,
+      text: desktop
+        ? `已下載「${file.name}」（在電腦的「下載」資料夾）。打開 LINE 電腦版，把這個檔案拖進聊天室就傳出去了。`
+        : `已下載「${file.name}」，到 LINE 聊天室按「＋」→ 檔案，選它傳出去。`,
+    });
   }
 
   /** 手機：跳出系統的分享選單，選 LINE 就把文字檔傳過去；這支瀏覽器不支援分享檔案就改成下載。 */
   async function onShare() {
     const file = makeFile();
     const data = { files: [file], title: file.name };
+    // 只在手機開分享選單。電腦版 Chrome／Edge 也「支援」分享檔案，但開的是 Windows 的分享視窗，
+    // 他那台會顯示「無法為您顯示所有可分享的方式」、裡面也沒有 LINE（12/09 他截圖回報）→ 電腦一律直接下載。
+    const onPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+    if (!onPhone) {
+      onDownload(true);
+      return;
+    }
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function" && navigator.canShare(data)) {
       try {
         await navigator.share(data);
@@ -583,7 +595,7 @@ function ResultCard({ project }: { project: ProjectView }) {
         <button type="button" className={styles.primary} onClick={onShare}>
           <Icon name="upload" size={16} /> 傳到 LINE（文字檔）
         </button>
-        <button type="button" className={styles.ghost} onClick={onDownload}>
+        <button type="button" className={styles.ghost} onClick={() => onDownload()}>
           下載文字檔
         </button>
         <button type="button" className={styles.ghost} onClick={() => copy("all", resultText(result))}>
