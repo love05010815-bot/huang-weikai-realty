@@ -1,14 +1,13 @@
 "use client";
 
 /**
- * /admin/storyboard 的操作畫面（手機優先——他是在現場拿手機傳空景、看分鏡）。
+ * /admin/storyboard 的操作畫面（手機優先——他是在現場拿手機傳照片、看介紹詞）。
  *
  * - 每支影片的進度／結果／失敗原因印在那一支自己的列上，不用整頁一行訊息。
- * - 分鏡好了就排在最上面（到現場第一眼要看到的是分鏡，不是上傳區）。
- * - 「拍好了」的勾只存這支手機的 localStorage，是現場用的記號、不進資料庫。
+ * - 介紹詞好了就排在最上面（第一眼要看到的是介紹詞，不是上傳區）；每一句旁邊都有自己的「複製」。
  * - 客戶端只能 import 沒有 Prisma 的東西：規則從 `lib/shoot-plan.ts`，動作走 server action。
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/app/admin/_ui/icons";
 import {
   addShootClipAction,
@@ -25,30 +24,20 @@ import {
   MAX_FRAMES_PER_PROJECT,
   SPACE_LABELS,
   STATUS_TEXT,
-  estimateSeconds,
   handoffSentence,
-  planFullText,
-  planScriptText,
-  planSpokenLength,
+  LINE_MAX,
+  LINE_MIN,
   projectStatus,
+  resultText,
+  sceneText,
+  spokenLength,
   type ClipView,
-  type Plan,
   type ProjectView,
 } from "@/lib/shoot-plan";
 import { grabFrames, isVideoFile } from "./frameGrab";
 import styles from "./storyboard.module.css";
 
 type Job = { key: string; name: string; state: "wait" | "busy" | "ok" | "error"; text: string };
-
-const DONE_KEY = "shoot-done-v1";
-
-function readDone(): Record<string, boolean> {
-  try {
-    return JSON.parse(window.localStorage.getItem(DONE_KEY) ?? "{}") ?? {};
-  } catch {
-    return {};
-  }
-}
 
 function fmtDate(iso: string | null): string {
   if (!iso) return "";
@@ -153,7 +142,7 @@ export default function StoryboardManager({ initial, initialId }: { initial: Pro
             </label>
             <div className={styles.btnRow}>
               <button type="button" className={styles.primary} disabled={busyCreate} onClick={onCreate}>
-                {busyCreate ? "建立中…" : "建立，開始傳空景"}
+                {busyCreate ? "建立中…" : "建立，開始傳照片"}
               </button>
               {projects.length > 0 ? (
                 <button type="button" className={styles.ghost} onClick={() => setCreating(false)}>
@@ -305,7 +294,7 @@ function ProjectPanel({
       return;
     }
     onChange(r.project);
-    if (!r.project.result) setHandMsg({ ok: "分鏡還沒寫回來" });
+    if (!r.project.result) setHandMsg({ ok: "介紹詞還沒寫回來" });
   }
 
   async function onSaveEdit() {
@@ -320,7 +309,7 @@ function ProjectPanel({
   }
 
   async function onRemove() {
-    if (!window.confirm(`把「${project.name}」整個刪掉？空景截圖和分鏡都會一起刪，不能復原。`)) return;
+    if (!window.confirm(`把「${project.name}」整個刪掉？照片和介紹詞都會一起刪，不能復原。`)) return;
     const r = await removeShootProjectAction(project.id);
     if (!r.ok) {
       setEditMsg(`沒有刪成功：${r.error ?? "原因不明"}`);
@@ -361,7 +350,7 @@ function ProjectPanel({
           </>
         ) : (
           <>
-            {project.notes ? <p className={styles.notes}>{project.notes}</p> : <p className={styles.hint}>還沒寫這間的重點。寫了分鏡會比較貼這間房子（坪數、格局、你想強調的地方）。</p>}
+            {project.notes ? <p className={styles.notes}>{project.notes}</p> : <p className={styles.hint}>還沒寫這間的重點。寫了介紹詞會比較貼這間房子（坪數、格局、你想強調的地方）。</p>}
             <div className={styles.btnRow}>
               <button type="button" className={styles.ghost} onClick={() => setEditing(true)}>改名稱／重點</button>
               <button type="button" className={styles.danger} onClick={onRemove}>刪掉這間</button>
@@ -373,10 +362,10 @@ function ProjectPanel({
 
       <section className={styles.card}>
         <h2 className={styles.h2}>
-          ① 傳空景 <span className={styles.count}>已有 {project.clips.length} 段、{frameCount} 張畫面</span>
+          ① 傳全室照片／影片 <span className={styles.count}>已有 {project.clips.length} 段、{frameCount} 張畫面</span>
         </h2>
         <label className={`${styles.primary} ${working || full ? styles.off : ""}`}>
-          <Icon name="upload" size={18} /> {working ? "處理中，先別關這一頁…" : "選空景影片／照片（可以一次選很多）"}
+          <Icon name="upload" size={18} /> {working ? "處理中，先別關這一頁…" : "選照片／影片（可以一次選很多）"}
           <input
             ref={fileRef}
             type="file"
@@ -388,7 +377,7 @@ function ProjectPanel({
           />
         </label>
         <p className={styles.hint}>
-          每個空間各拍一小段就好（5～15 秒，慢慢掃過去）。每段會自動截幾張畫面，傳完在下面點一下是哪個空間。
+          每個空間一張照片或一小段影片就好，全室一次傳上來。影片會自動截幾張畫面（影片本身不上傳），傳完在下面點一下是哪個空間。
           {full ? <b>　這間已經到 {MAX_FRAMES_PER_PROJECT} 張上限了，要再傳請先刪掉幾段。</b> : null}
         </p>
         {jobs.length > 0 ? (
@@ -411,22 +400,22 @@ function ProjectPanel({
       </section>
 
       <section className={styles.card}>
-        <h2 className={styles.h2}>② 請 Claude 出分鏡</h2>
+        <h2 className={styles.h2}>② 請 Claude 寫介紹詞</h2>
         {frameCount === 0 ? (
-          <p className={styles.hint}>先傳空景，這裡才能按。</p>
+          <p className={styles.hint}>先傳照片，這裡才能按。</p>
         ) : status === "draft" ? (
           <>
             <button type="button" className={styles.primary} disabled={busyHand || working} onClick={() => onHand(true)}>
-              空景都傳好了
+              全室都傳好了
             </button>
-            <p className={styles.hint}>按下去之後，到 Claude 對話說一聲，分鏡寫好會出現在這一頁最上面。</p>
+            <p className={styles.hint}>按下去之後，到 Claude 對話說一聲，每個場景的五種介紹詞寫好會出現在這一頁最上面。</p>
           </>
         ) : (
           <>
             <p className={styles.hint}>
               {status === "done"
-                ? `分鏡在 ${fmtDate(project.resultAt)} 寫好了（在這一頁最上面）。想重出一版，把下面這句貼到 Claude 對話，再說你想怎麼改：`
-                : "到 Claude 對話貼上這句話，分鏡寫好會出現在這一頁最上面："}
+                ? `介紹詞在 ${fmtDate(project.resultAt)} 寫好了（在這一頁最上面）。想重寫，把下面這句貼到 Claude 對話，再說你想怎麼改：`
+                : "到 Claude 對話貼上這句話，介紹詞寫好會出現在這一頁最上面："}
             </p>
             <p className={styles.sentence}>{handoffSentence(project)}</p>
             <div className={styles.btnRow}>
@@ -434,11 +423,11 @@ function ProjectPanel({
                 <Icon name="copy" size={16} /> 複製這句話
               </button>
               <button type="button" className={styles.ghost} disabled={busyHand} onClick={onReload}>
-                看分鏡好了沒
+                看介紹詞好了沒
               </button>
               {status === "waiting" ? (
                 <button type="button" className={styles.ghost} disabled={busyHand} onClick={() => onHand(false)}>
-                  還要再補空景
+                  還要再補照片
                 </button>
               ) : null}
             </div>
@@ -526,106 +515,84 @@ function ClipRow({ projectId, clip, onChange }: { projectId: string; clip: ClipV
 // ---------------------------------------------------------------------------
 
 function ResultCard({ project }: { project: ProjectView }) {
-  const plans = useMemo(() => project.result?.plans ?? [], [project.result]);
-  const [tab, setTab] = useState(0);
-  const [done, setDone] = useState<Record<string, boolean>>({});
-  const [msg, setMsg] = useState("");
-  const plan: Plan | undefined = plans[Math.min(tab, plans.length - 1)];
+  const result = project.result;
+  // 訊息印在被按的那一句／那個場景上（key：「s場景」或「s場景:版本」或「all」）
+  const [copied, setCopied] = useState<{ key: string; ok: boolean } | null>(null);
+  if (!result) return null;
 
-  useEffect(() => {
-    setDone(readDone());
-  }, []);
-
-  if (!plan) return null;
-  const planIndex = Math.min(tab, plans.length - 1);
-  // 分鏡重寫過（resultAt 變了）舊的勾就不算數
-  const doneKey = (i: number) => `${project.id}:${project.resultAt ?? ""}:${planIndex}:${i}`;
-  const toggle = (i: number) => {
-    const next = { ...readDone(), [doneKey(i)]: !done[doneKey(i)] };
-    setDone(next);
-    try {
-      window.localStorage.setItem(DONE_KEY, JSON.stringify(next));
-    } catch {
-      // 存不了就只在這次畫面有效
-    }
-  };
-  const chars = planSpokenLength(plan);
-  const shotDone = plan.shots.filter((_, i) => done[doneKey(i)]).length;
-
-  async function copy(text: string, what: string) {
-    setMsg((await copyText(text)) ? `已複製${what}` : "複製不了，請長按文字自己複製");
+  async function copy(key: string, text: string) {
+    setCopied({ key, ok: await copyText(text) });
   }
+  const said = (key: string) =>
+    copied?.key === key ? (
+      <span className={copied.ok ? styles.copied : styles.copyFail}>{copied.ok ? "已複製" : "複製不了，請長按文字"}</span>
+    ) : null;
+
+  const clipByNo = new Map(project.clips.map((c) => [c.no, c]));
 
   return (
     <section className={`${styles.card} ${styles.resultCard}`}>
       <h2 className={styles.h2}>
-        <Icon name="video" size={16} /> 拍攝分鏡
-        <span className={styles.count}>{fmtDate(project.resultAt)} 寫好・共 {plans.length} 組</span>
+        <Icon name="video" size={16} /> 場景介紹詞
+        <span className={styles.count}>
+          {fmtDate(project.resultAt)} 寫好・{result.scenes.length} 個場景、每個 {result.scenes[0]?.lines.length ?? 0} 種版本
+        </span>
       </h2>
-      <div className={styles.tabs} role="tablist">
-        {plans.map((p, i) => (
-          <button
-            key={i}
-            type="button"
-            role="tab"
-            aria-selected={i === planIndex}
-            className={`${styles.tab} ${i === planIndex ? styles.tabOn : ""}`}
-            onClick={() => {
-              setTab(i);
-              setMsg("");
-            }}
-          >
-            {p.title}
-          </button>
-        ))}
+      {result.note ? <p className={styles.hint}>{result.note}</p> : null}
+      <div className={styles.btnRow}>
+        <button type="button" className={styles.ghost} onClick={() => copy("all", resultText(result))}>
+          <Icon name="copy" size={14} /> 複製全部
+        </button>
+        {said("all")}
       </div>
-      {plan.idea ? <p className={styles.idea}>{plan.idea}</p> : null}
-      <p className={styles.meta}>
-        {plan.shots.length} 個鏡頭・口播約 {chars} 字（照平常語速大約 {estimateSeconds(chars)} 秒）・拍好 {shotDone}／{plan.shots.length}
-      </p>
-      <ol className={styles.shots}>
-        {plan.shots.map((s, i) => {
-          const ok = Boolean(done[doneKey(i)]);
+      <ol className={styles.scenes}>
+        {result.scenes.map((sc, si) => {
+          // 這個場景對應的畫面：每段拿中間那一張
+          const thumbs = sc.clips
+            .map((no) => clipByNo.get(no))
+            .filter((c): c is ClipView => Boolean(c && c.frames.length > 0))
+            .map((c) => ({ no: c.no, url: c.frames[Math.floor(c.frames.length / 2)].url }));
           return (
-            <li key={i} className={`${styles.shot} ${ok ? styles.shotDone : ""}`}>
-              <div className={styles.shotHead}>
-                <span className={styles.shotNo}>{i + 1}</span>
-                <span className={styles.shotWhere}>{[s.space, s.time].filter(Boolean).join("・")}</span>
-                <label className={styles.shotCheck}>
-                  <input type="checkbox" checked={ok} onChange={() => toggle(i)} /> 拍好了
-                </label>
+            <li key={si} className={styles.scene}>
+              <div className={styles.sceneHead}>
+                <span className={styles.sceneNo}>{si + 1}</span>
+                <span className={styles.sceneName}>{sc.space}</span>
+                {said(`s${si}`)}
+                <button type="button" className={styles.copyBtn} onClick={() => copy(`s${si}`, sceneText(sc))}>
+                  複製五版
+                </button>
               </div>
-              <p className={styles.shotHow}>
-                <span className={styles.tagLabel}>拍法</span>
-                {s.shot}
-              </p>
-              <p className={styles.shotLine}>{s.line}</p>
-              {s.tip ? <p className={styles.shotTip}>💡 {s.tip}</p> : null}
+              {thumbs.length > 0 ? (
+                <div className={styles.strip}>
+                  {thumbs.map((t) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={t.no} src={t.url} alt={`${sc.space}（第 ${t.no} 段）`} loading="lazy" />
+                  ))}
+                </div>
+              ) : null}
+              <ul className={styles.lines}>
+                {sc.lines.map((line, li) => {
+                  const n = spokenLength(line);
+                  return (
+                    <li key={li} className={styles.line}>
+                      <p className={styles.lineText}>{line}</p>
+                      <div className={styles.lineFoot}>
+                        <span className={styles.lineMeta}>
+                          版本 {li + 1}・{n} 字{n < LINE_MIN || n > LINE_MAX ? `（超出 ${LINE_MIN}–${LINE_MAX}）` : ""}
+                        </span>
+                        {said(`s${si}:${li}`)}
+                        <button type="button" className={styles.copyBtn} onClick={() => copy(`s${si}:${li}`, line)}>
+                          <Icon name="copy" size={14} /> 複製
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           );
         })}
       </ol>
-      {plan.caption ? (
-        <div className={styles.caption}>
-          <span className={styles.tagLabel}>貼文說明</span>
-          <p>{plan.caption}</p>
-        </div>
-      ) : null}
-      {project.result?.note ? <p className={styles.hint}>{project.result.note}</p> : null}
-      <div className={styles.btnRow}>
-        <button type="button" className={styles.ghost} onClick={() => copy(planScriptText(plan), "整份口播稿")}>
-          <Icon name="copy" size={14} /> 複製整份口播稿
-        </button>
-        <button type="button" className={styles.ghost} onClick={() => copy(planFullText(plan), "整組分鏡")}>
-          <Icon name="copy" size={14} /> 複製整組分鏡
-        </button>
-        {plan.caption ? (
-          <button type="button" className={styles.ghost} onClick={() => copy(plan.caption, "貼文說明")}>
-            <Icon name="copy" size={14} /> 複製貼文說明
-          </button>
-        ) : null}
-      </div>
-      {msg ? <p className={styles.ok}>{msg}</p> : null}
     </section>
   );
 }

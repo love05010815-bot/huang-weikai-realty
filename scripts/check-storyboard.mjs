@@ -1,19 +1,17 @@
 /**
- * npm run check:storyboard —— 開箱拍攝分鏡的規則（src/lib/shoot-plan.ts）。
+ * npm run check:storyboard —— 開箱介紹詞（原拍攝分鏡）的規則（src/lib/shoot-plan.ts）。
  */
 import assert from "node:assert/strict";
 import {
   MAX_FRAMES_PER_CLIP,
-  estimateSeconds,
   frameTimes,
   handoffSentence,
   isProjectId,
   newProjectId,
   parseShootResult,
-  planFullText,
-  planScriptText,
-  planSpokenLength,
   projectStatus,
+  resultText,
+  sceneText,
   spokenLength,
 } from "../src/lib/shoot-plan.ts";
 
@@ -39,59 +37,64 @@ t("截圖秒數：不到 1.5 秒只截中間一張；長度讀不到回空陣列
   assert.deepEqual(frameTimes(NaN), []);
 });
 
-const good = {
-  plans: [
-    {
-      title: "A｜像帶朋友看房",
-      idea: "從門口一路走進去",
-      shots: [
-        { time: "0–5 秒", space: "玄關", shot: "手持往前走", line: "欸，今天帶你看一間我自己很喜歡的房子。", tip: "走慢一點" },
-        { time: "5–12 秒", space: "客廳", shot: "從左掃到右", line: "一進門就是這個客廳，採光很好。" },
-      ],
-      caption: "梧棲三房",
-    },
-  ],
-  note: "整體提醒",
-};
+const L = [
+  "一進門客廳跟餐廳是連在一起的，格局很方正，沙發餐桌怎麼擺都不會卡。",
+  "這個客餐廳是長方形的，沒有奇怪的角落，家具很好配，動線走起來也很順。",
+  "客廳這一整面落地窗一拉開，光線整個照進來，白天在家幾乎都不用開燈。",
+  "你看客廳這個深度，三人座的沙發放下去，後面還能再擺一張六人坐的大餐桌。",
+  "客廳跟餐廳在同一個空間，你煮好飯端出來，家人就坐在旁邊看電視、聊天，感情很好。",
+];
+const good = { scenes: [{ space: "客廳＋餐廳", clips: [1, 3, 3, "x", 0], lines: L }], note: "整體提醒" };
 
-t("分鏡：合格的過關，字串也吃（JSON 文字）", () => {
+t("介紹詞：合格的過關，字串也吃（JSON 文字）；clips 去重、不是正整數的丟掉", () => {
   const a = parseShootResult(good);
   assert.ok(a.ok);
-  assert.equal(a.result.plans[0].shots.length, 2);
-  assert.equal(a.result.plans[0].shots[1].tip, "");
+  assert.equal(a.result.scenes[0].lines.length, 5);
+  assert.deepEqual(a.result.scenes[0].clips, [1, 3]);
   assert.ok(parseShootResult(JSON.stringify(good)).ok);
+  assert.deepEqual(parseShootResult({ scenes: [{ space: "主臥", lines: L }] }).result.scenes[0].clips, []);
 });
-t("分鏡：缺口播稿、缺拍法、沒鏡頭、不是 JSON 都退，並說是哪一個", () => {
-  const noLine = structuredClone(good);
-  noLine.plans[0].shots[1].line = " ";
-  const r1 = parseShootResult(noLine);
-  assert.ok(!r1.ok && r1.error.includes("第 1 組第 2 個鏡頭") && r1.error.includes("口播稿"));
-  const noShot = structuredClone(good);
-  noShot.plans[0].shots[0].shot = "";
-  assert.ok(!parseShootResult(noShot).ok);
-  assert.ok(!parseShootResult({ plans: [{ title: "A", shots: [] }] }).ok);
-  assert.ok(!parseShootResult({ plans: [] }).ok);
+t("介紹詞：每個場景要剛好五版，少一版多一版都退並說是哪個場景", () => {
+  const four = { scenes: [{ space: "主臥", lines: L.slice(0, 4) }] };
+  const r = parseShootResult(four);
+  assert.ok(!r.ok && r.error.includes("主臥") && r.error.includes("4 種"));
+  assert.ok(!parseShootResult({ scenes: [{ space: "主臥", lines: [...L, L[0] + "喔"] }] }).ok);
+  assert.ok(!parseShootResult({ scenes: [{ space: "主臥" }] }).ok);
+});
+t("介紹詞：太短、太長、空的、重複的都退，並說是第幾版", () => {
+  const short = structuredClone(good);
+  short.scenes[0].lines[2] = "客廳很大，採光很好。";
+  const r1 = parseShootResult(short);
+  assert.ok(!r1.ok && r1.error.includes("第 3 版") && r1.error.includes("太短"));
+  const long = structuredClone(good);
+  long.scenes[0].lines[4] = L[0] + L[1];
+  const r2 = parseShootResult(long);
+  assert.ok(!r2.ok && r2.error.includes("第 5 版") && r2.error.includes("太長"));
+  const dup = structuredClone(good);
+  dup.scenes[0].lines[1] = L[0];
+  assert.ok(!parseShootResult(dup).ok);
+  const empty = structuredClone(good);
+  empty.scenes[0].lines[0] = " ";
+  assert.ok(!parseShootResult(empty).ok);
+});
+t("介紹詞：沒場景名、沒場景、不是 JSON、舊的分鏡格式（plans）都退", () => {
+  assert.ok(!parseShootResult({ scenes: [{ space: "", lines: L }] }).ok);
+  assert.ok(!parseShootResult({ scenes: [] }).ok);
   assert.ok(!parseShootResult("{壞掉").ok);
   assert.ok(!parseShootResult(null).ok);
+  assert.ok(!parseShootResult({ plans: [{ title: "A", shots: [{ shot: "x", line: "y" }] }] }).ok);
 });
-t("分鏡：超過 4 組退", () => {
-  const many = { plans: Array(5).fill(good.plans[0]) };
-  assert.ok(!parseShootResult(many).ok);
-});
-t("口播字數只數要念的字，標點空白不算；換算秒數", () => {
+t("字數只數要念的字，標點空白不算；範例每句都在 30–50 字內", () => {
   assert.equal(spokenLength("欸，今天 帶你看！3房"), 8);
-  const plan = parseShootResult(good).result.plans[0];
-  assert.equal(planSpokenLength(plan), spokenLength(plan.shots[0].line) + spokenLength(plan.shots[1].line));
-  assert.equal(estimateSeconds(270), 60);
+  for (const l of L) assert.ok(spokenLength(l) >= 30 && spokenLength(l) <= 50, `${spokenLength(l)} 字：${l}`);
 });
-t("複製用的文字：口播稿一個鏡頭一行；整組分鏡有拍法、口播、貼文說明", () => {
-  const plan = parseShootResult(good).result.plans[0];
-  assert.equal(planScriptText(plan).split("\n").length, 2);
-  const full = planFullText(plan);
-  assert.ok(full.includes("【鏡頭 2】5–12 秒｜客廳"));
-  assert.ok(full.includes("拍法：從左掃到右"));
-  assert.ok(full.includes("提醒：走慢一點"));
-  assert.ok(full.includes("【貼文說明】"));
+t("複製用的文字：一個場景＝場景名＋五句編號；全部＝場景之間空一行", () => {
+  const r = parseShootResult({ scenes: [good.scenes[0], { space: "主臥", lines: L }] }).result;
+  const one = sceneText(r.scenes[0]).split("\n");
+  assert.equal(one.length, 6);
+  assert.equal(one[0], "【客廳＋餐廳】");
+  assert.ok(one[5].startsWith("5. "));
+  assert.ok(resultText(r).includes("\n\n【主臥】"));
 });
 t("編號：6 碼、沒有 0/O/1/I；亂打的不認", () => {
   for (let i = 0; i < 200; i++) assert.ok(isProjectId(newProjectId()));
@@ -101,7 +104,7 @@ t("編號：6 碼、沒有 0/O/1/I；亂打的不認", () => {
   assert.ok(!isProjectId("ABCDEFG"));
   assert.ok(!isProjectId(123456));
 });
-t("狀態從資料算：沒按＝還在傳、按了＝等分鏡、有分鏡＝好了", () => {
+t("狀態從資料算：沒按＝還在傳、按了＝等介紹詞、有介紹詞＝好了", () => {
   const result = parseShootResult(good).result;
   assert.equal(projectStatus({ requestedAt: null, result: null }), "draft");
   assert.equal(projectStatus({ requestedAt: "2026-12-09T00:00:00Z", result: null }), "waiting");
@@ -112,4 +115,4 @@ t("交接那句話帶名稱與編號", () => {
   assert.ok(s.includes("梧棲三房") && s.includes("ABCDEF"));
 });
 
-console.log(`\n開箱拍攝分鏡：${n} 項全過`);
+console.log(`\n開箱介紹詞：${n} 項全過`);

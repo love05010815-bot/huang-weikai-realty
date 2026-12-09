@@ -1,4 +1,4 @@
-/* /admin/storyboard 的樣式。手機優先（他在現場拿手機傳空景、看分鏡）。
+/* /admin/storyboard 的樣式。手機優先（他在現場拿手機傳照片、看介紹詞）。
  * 顏色一律 var(--adm-*)，不寫死色碼（明亮／深色兩版都要能看）。 */
 
 .page { padding: 24px 18px 56px; }
@@ -113,39 +113,32 @@
   user-select: all; overflow-wrap: anywhere;
 }
 
-/* ---- 分鏡 ---- */
-.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
-.tab {
-  flex: 0 0 auto; min-height: 40px; padding: 0 14px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px;
-  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub);
-}
-.tabOn { background: var(--adm-brand-deep); border-color: var(--adm-brand-deep); color: #fff; font-weight: 700; }
-.idea { margin: 12px 0 0; font-size: 14px; line-height: 1.7; color: var(--adm-text-sub); }
+/* ---- 介紹詞：一個場景一張卡，裡面五句、每句自己一顆複製 ---- */
 .meta { margin: 6px 0 0; font-size: 12px; color: var(--adm-text-mute); }
-.shots { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
-.shot { border: 1px solid var(--adm-card-border); border-radius: 12px; padding: 12px; }
-.shotDone { opacity: 0.5; }
-.shotHead { display: flex; align-items: center; gap: 8px; }
-.shotNo {
+.scenes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 14px; }
+.scene { border: 1px solid var(--adm-card-border); border-radius: 12px; padding: 12px; }
+.sceneHead { display: flex; align-items: center; gap: 8px; }
+.sceneNo {
   flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   background: var(--adm-brand-deep); color: #fff; font-size: 13px; font-weight: 700;
 }
-.shotWhere { flex: 1 1 auto; font-weight: 700; font-size: 15px; }
-.shotCheck { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--adm-text-mute); min-height: 34px; cursor: pointer; }
-.shotCheck input { width: 18px; height: 18px; }
-.tagLabel {
-  display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 6px; font-size: 12px;
-  background: var(--adm-bg-soft); color: var(--adm-text-mute); border: 1px solid var(--adm-card-border);
+.sceneName { flex: 1 1 auto; font-weight: 700; font-size: 16px; }
+.lines { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
+.line {
+  padding: 10px 12px; border-radius: 8px;
+  /* 底色用 bg-soft：--adm-brand-soft 是實心的紅，深色字壓上去看不清楚（12/09 實看才發現） */
+  background: var(--adm-bg-soft); border: 1px solid var(--adm-card-border); border-left: 3px solid var(--adm-brand);
 }
-.shotHow { margin: 10px 0 0; font-size: 14px; line-height: 1.7; color: var(--adm-text-sub); }
-.shotLine {
-  margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap;
-  font-size: 18px; line-height: 1.75; color: var(--adm-text);
-  background: var(--adm-brand-soft); border-left: 3px solid var(--adm-brand);
+.lineText { margin: 0; font-size: 17px; line-height: 1.75; color: var(--adm-text); }
+.lineFoot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.copied { flex: 0 0 auto; font-size: 13px; color: var(--adm-success); }
+.copyFail { flex: 0 0 auto; font-size: 13px; color: var(--adm-danger); }
+.lineMeta { flex: 1 1 auto; font-size: 12px; color: var(--adm-text-mute); }
+.copyBtn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px;
+  border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px;
+  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub);
 }
-.shotTip { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--adm-text-mute); }
-.caption { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--adm-divider); }
-.caption p { margin: 8px 0 0; white-space: pre-wrap; font-size: 14px; line-height: 1.7; color: var(--adm-text-sub); }
 
 @media (max-width: 600px) {
   .page { padding: 16px 12px 48px; }

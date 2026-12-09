@@ -240,11 +240,11 @@ export async function setShootRequested(id: string, on: boolean): Promise<void> 
   else await db.$executeRaw`UPDATE shoot_project SET requested_at = NULL WHERE id = ${id}`;
 }
 
-/** 把分鏡寫回去（scripts/storyboard.mjs push 用）。先驗過才存。 */
+/** 把介紹詞寫回去（scripts/storyboard.mjs push 用）。先驗過才存。 */
 export async function saveShootResult(id: string, input: unknown): Promise<ShootResult> {
   if (!isProjectId(id)) throw new Error("編號不對");
   const parsed = parseShootResult(input);
-  if (!parsed.ok) throw new Error(`分鏡內容不合格：${parsed.error}`);
+  if (!parsed.ok) throw new Error(`介紹詞內容不合格：${parsed.error}`);
   await ensureShootTables();
   const n = await db.$executeRaw`
     UPDATE shoot_project SET result = ${JSON.stringify(parsed.result)}, result_at = CURRENT_TIMESTAMP(3) WHERE id = ${id}`;

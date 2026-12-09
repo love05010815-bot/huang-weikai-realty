@@ -94,8 +94,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     title: "短影音",
     items: [
-      // 拍 1 分鐘房屋開箱之前：上傳空景（瀏覽器截畫面，影片不上傳）→ 到 Claude 對話說一聲 → 2～3 組分鏡＋逐字口播稿寫回這頁。表 shoot_project／shoot_frame。
-      { href: "/admin/storyboard", label: "開箱拍攝分鏡", icon: "camera" },
+      // 上傳全室照片／影片（瀏覽器截畫面，影片不上傳）→ 到 Claude 對話說一聲 → 每個場景五種介紹詞（各 30–50 字）寫回這頁。12/09 同日由「拍攝分鏡」改主軸。表 shoot_project／shoot_frame。
+      { href: "/admin/storyboard", label: "開箱介紹詞", icon: "camera" },
     ],
   },
   {

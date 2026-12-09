@@ -1,18 +1,20 @@
 /**
- * 🎬 開箱拍攝分鏡（/admin/storyboard）—— 純規則，沒有 Prisma、沒有瀏覽器 API
+ * 🎬 開箱介紹詞（/admin/storyboard）—— 純規則，沒有 Prisma、沒有瀏覽器 API
  *
- * 2026-12-09 系統擁有者：「我拍 1 分鐘的房屋開箱短影音，拍之前要 2～3 組拍攝分鏡＋逐字口播稿。
- * 我先把要拍的房屋空間影片（空景）給你看，後台要有地方讓我上傳。」
+ * 2026-12-09 上線時是「2～3 組拍攝分鏡＋逐字口播稿」，**同一天系統擁有者改主軸**：
+ * 「我不需要分鏡了，改簡單一點。我提供照片或影片，你給我這個場景的介紹詞，大約 30–50 字，
+ *   但我需要五種版本。我一樣一次提供全室的照片，你一起給我就好。」
+ * → 結果的形狀從 plans（分鏡）換成 scenes（一個場景五句介紹詞）。不要改回分鏡。
  *
- * 流程（他選的：分鏡不呼叫 API、不貼 ChatGPT，拿到 Claude 對話裡寫）：
- *   ① 他在後台開一個案子、選空景影片／照片 → **瀏覽器自己從影片截畫面**（影片本身不上傳）→ 截圖進 Blob
+ * 流程（他選的：不呼叫 API、不貼 ChatGPT，拿到 Claude 對話裡寫）：
+ *   ① 他在後台開一個案子、選全室的照片／影片 → **影片由瀏覽器自己截畫面**（影片本身不上傳）→ 進 Blob
  *   ② 他按「傳好了」，到 Claude 對話說一聲
- *   ③ Claude 那邊 `npm run storyboard -- pull <編號>` 把截圖拉到本機看 → 寫 2～3 組分鏡
+ *   ③ Claude 那邊 `npm run storyboard -- pull <編號>` 把畫面拉到本機看 → 每個場景寫五種介紹詞
  *      → `npm run storyboard -- push <編號> <json>` 寫回資料庫
- *   ④ 他在同一頁（手機）看分鏡、照著拍
+ *   ④ 他在同一頁（手機）看，每一句旁邊有「複製」
  *
  * 這個檔三邊共用：後台畫面（client）、server action、scripts/storyboard.mjs。
- * 改完跑 `npm run check:storyboard`。
+ * 改完跑 `npm run check:storyboard`。（路由、指令、表名都還叫 storyboard／shoot，沒改名。）
  */
 
 /** 一個案子最多幾張截圖（Blob 跟精選好案照片共用，別讓空景吃掉太多） */
@@ -46,34 +48,29 @@ export const SPACE_LABELS = [
 ] as const;
 
 // ---------------------------------------------------------------------------
-// 分鏡結果（Claude 寫回來的 JSON）
+// 介紹詞結果（Claude 寫回來的 JSON）
 // ---------------------------------------------------------------------------
 
-export type Shot = {
-  /** 「0–5 秒」 */
-  time: string;
-  /** 在哪個空間拍 */
-  space: string;
-  /** 怎麼拍：站哪、鏡頭怎麼動、拍到什麼 */
-  shot: string;
-  /** 逐字口播稿 */
-  line: string;
-  /** 小提醒（選填） */
-  tip: string;
-};
+/** 每個場景固定幾種版本（他指定五種） */
+export const VERSIONS_PER_SCENE = 5;
+/** 他要的長度：大約 30–50 字（只數要念的字） */
+export const LINE_MIN = 30;
+export const LINE_MAX = 50;
+/** 「大約」的容許範圍：超出這個就退，不存進去 */
+const LINE_HARD_MIN = 26;
+const LINE_HARD_MAX = 54;
 
-export type Plan = {
-  /** 「A｜像帶朋友看房」 */
-  title: string;
-  /** 一兩句說這一組的走法 */
-  idea: string;
-  shots: Shot[];
-  /** 貼文說明（選填） */
-  caption: string;
+export type Scene = {
+  /** 場景名：「客廳＋餐廳」「主臥」 */
+  space: string;
+  /** 這個場景對應他傳的第幾段（畫面拿來顯示縮圖；可以好幾段是同一個空間） */
+  clips: number[];
+  /** 五種版本的介紹詞 */
+  lines: string[];
 };
 
 export type ShootResult = {
-  plans: Plan[];
+  scenes: Scene[];
   /** 整體提醒（選填） */
   note: string;
 };
@@ -82,9 +79,15 @@ export type ParseOutcome = { ok: true; result: ShootResult } | { ok: false; erro
 
 const str = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
+/** 介紹詞字數：只數真的要念的字（中英數），標點與空白不算 */
+export function spokenLength(text: string): number {
+  return (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
+}
+
 /**
- * 驗 Claude 寫回來的分鏡。寫進資料庫前、畫面讀出來時都過這一支 ——
- * 缺台詞、缺拍法都直接退，不存半套的進去（他是拿著手機在現場照著拍的）。
+ * 驗 Claude 寫回來的介紹詞。寫進資料庫前、畫面讀出來時都過這一支 ——
+ * 少一版、太長太短都直接退並說是哪一句（他是照著念的，不存半套的進去）。
+ * 舊的分鏡格式（plans）在這裡不合格 → 畫面當成還沒寫。
  */
 export function parseShootResult(input: unknown): ParseOutcome {
   let data: unknown = input;
@@ -96,75 +99,47 @@ export function parseShootResult(input: unknown): ParseOutcome {
     }
   }
   if (!data || typeof data !== "object") return { ok: false, error: "內容是空的" };
-  const rawPlans = (data as { plans?: unknown }).plans;
-  if (!Array.isArray(rawPlans) || rawPlans.length === 0) return { ok: false, error: "沒有 plans" };
-  if (rawPlans.length > 4) return { ok: false, error: `最多 4 組，這份有 ${rawPlans.length} 組` };
+  const raw = (data as { scenes?: unknown }).scenes;
+  if (!Array.isArray(raw) || raw.length === 0) return { ok: false, error: "沒有 scenes" };
+  if (raw.length > 40) return { ok: false, error: `場景太多（${raw.length} 個）` };
 
-  const plans: Plan[] = [];
-  for (let i = 0; i < rawPlans.length; i++) {
-    const p = rawPlans[i] as Record<string, unknown> | null;
-    const where = `第 ${i + 1} 組`;
-    if (!p || typeof p !== "object") return { ok: false, error: `${where}不是物件` };
-    const title = str(p.title, 60);
-    if (!title) return { ok: false, error: `${where}沒有標題` };
-    if (!Array.isArray(p.shots) || p.shots.length === 0) return { ok: false, error: `${where}沒有鏡頭` };
-    if (p.shots.length > 20) return { ok: false, error: `${where}鏡頭太多（${p.shots.length} 個）` };
-    const shots: Shot[] = [];
-    for (let j = 0; j < p.shots.length; j++) {
-      const s = p.shots[j] as Record<string, unknown> | null;
-      const at = `${where}第 ${j + 1} 個鏡頭`;
-      if (!s || typeof s !== "object") return { ok: false, error: `${at}不是物件` };
-      const shot = str(s.shot, 400);
-      const line = str(s.line, 600);
-      if (!shot) return { ok: false, error: `${at}沒有寫怎麼拍` };
-      if (!line) return { ok: false, error: `${at}沒有口播稿` };
-      shots.push({ time: str(s.time, 30), space: str(s.space, 30), shot, line, tip: str(s.tip, 300) });
+  const scenes: Scene[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const s = raw[i] as Record<string, unknown> | null;
+    const where = `第 ${i + 1} 個場景`;
+    if (!s || typeof s !== "object") return { ok: false, error: `${where}不是物件` };
+    const space = str(s.space, 40);
+    if (!space) return { ok: false, error: `${where}沒有場景名` };
+    if (!Array.isArray(s.lines) || s.lines.length !== VERSIONS_PER_SCENE) {
+      return { ok: false, error: `${where}（${space}）要剛好 ${VERSIONS_PER_SCENE} 種版本，這份有 ${Array.isArray(s.lines) ? s.lines.length : 0} 種` };
     }
-    plans.push({ title, idea: str(p.idea, 400), shots, caption: str(p.caption, 1200) });
+    const lines: string[] = [];
+    for (let j = 0; j < s.lines.length; j++) {
+      const line = str(s.lines[j], 200);
+      const n = spokenLength(line);
+      const at = `${where}（${space}）第 ${j + 1} 版`;
+      if (!line) return { ok: false, error: `${at}是空的` };
+      if (n < LINE_HARD_MIN) return { ok: false, error: `${at}太短（${n} 字，要 ${LINE_MIN}–${LINE_MAX}）` };
+      if (n > LINE_HARD_MAX) return { ok: false, error: `${at}太長（${n} 字，要 ${LINE_MIN}–${LINE_MAX}）` };
+      if (lines.includes(line)) return { ok: false, error: `${at}跟前面的版本一模一樣` };
+      lines.push(line);
+    }
+    const clips = Array.isArray(s.clips)
+      ? [...new Set(s.clips.filter((c): c is number => Number.isInteger(c) && (c as number) > 0))]
+      : [];
+    scenes.push({ space, clips, lines });
   }
-  return { ok: true, result: { plans, note: str((data as { note?: unknown }).note, 800) } };
+  return { ok: true, result: { scenes, note: str((data as { note?: unknown }).note, 800) } };
 }
 
-/** 口播稿字數：只數真的要念的字（中英數），標點與空白不算 */
-export function spokenLength(text: string): number {
-  return (text.match(/[\p{L}\p{N}]/gu) ?? []).length;
+/** 一個場景的五版排成純文字（給「複製五版」用） */
+export function sceneText(scene: Scene): string {
+  return [`【${scene.space}】`, ...scene.lines.map((l, i) => `${i + 1}. ${l}`)].join("\n");
 }
 
-/** 一組的口播總字數 */
-export function planSpokenLength(plan: Plan): number {
-  return plan.shots.reduce((sum, s) => sum + spokenLength(s.line), 0);
-}
-
-/**
- * 字數換成大概幾秒。他平常講話偏快（成片還會再加速），抓每秒 4.5 個字；
- * 只是給他一個「會不會超過一分鐘」的概念，不是精準值。
- */
-export function estimateSeconds(chars: number): number {
-  return Math.round(chars / 4.5);
-}
-
-/** 整組口播稿接成一段文字（給「複製整份口播稿」用） */
-export function planScriptText(plan: Plan): string {
-  return plan.shots.map((s) => s.line).join("\n");
-}
-
-/** 整組分鏡排成純文字（給「複製整組分鏡」用，貼到備忘錄也看得懂） */
-export function planFullText(plan: Plan): string {
-  const lines: string[] = [plan.title];
-  if (plan.idea) lines.push(plan.idea);
-  plan.shots.forEach((s, i) => {
-    lines.push("");
-    lines.push(`【鏡頭 ${i + 1}】${[s.time, s.space].filter(Boolean).join("｜")}`);
-    lines.push(`拍法：${s.shot}`);
-    lines.push(`口播：${s.line}`);
-    if (s.tip) lines.push(`提醒：${s.tip}`);
-  });
-  if (plan.caption) {
-    lines.push("");
-    lines.push("【貼文說明】");
-    lines.push(plan.caption);
-  }
-  return lines.join("\n");
+/** 全部場景排成純文字（給「複製全部」用，貼到備忘錄也看得懂） */
+export function resultText(result: ShootResult): string {
+  return result.scenes.map(sceneText).join("\n\n");
 }
 
 /** 案子編號：6 碼、不含容易看錯的 0/O/1/I */
@@ -200,7 +175,7 @@ export type ProjectView = {
   notes: string;
   /** 他按「傳好了」的時間；還沒按是 null */
   requestedAt: string | null;
-  /** 分鏡寫回來的時間 */
+  /** 介紹詞寫回來的時間 */
   resultAt: string | null;
   result: ShootResult | null;
   clips: ClipView[];
@@ -216,12 +191,12 @@ export function projectStatus(p: Pick<ProjectView, "requestedAt" | "result">): P
 }
 
 export const STATUS_TEXT: Record<ProjectStatus, string> = {
-  draft: "還在傳空景",
-  waiting: "等分鏡",
-  done: "分鏡好了",
+  draft: "還在傳照片",
+  waiting: "等介紹詞",
+  done: "介紹詞好了",
 };
 
 /** 他到 Claude 對話要說的那句話 */
 export function handoffSentence(p: Pick<ProjectView, "id" | "name">): string {
-  return `開箱分鏡「${p.name}」（編號 ${p.id}）空景傳好了，幫我出分鏡`;
+  return `開箱介紹詞「${p.name}」（編號 ${p.id}）照片傳好了，幫我寫介紹詞`;
 }

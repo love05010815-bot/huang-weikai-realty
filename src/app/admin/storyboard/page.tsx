@@ -1,8 +1,8 @@
 /**
- * /admin/storyboard —— 開箱拍攝分鏡
+ * /admin/storyboard —— 開箱介紹詞（2026-12-09 同日由「拍攝分鏡」改主軸，路由沒改名）
  *
- * 拍 1 分鐘房屋開箱短影音之前：開一個案子 → 上傳空景（影片在瀏覽器裡截畫面，影片本身不上傳）
- * → 到 Claude 對話說一聲 → 2～3 組拍攝分鏡＋逐字口播稿寫回這一頁，手機拿著照拍。
+ * 開一個案子 → 上傳全室的照片／影片（影片在瀏覽器裡截畫面，影片本身不上傳）
+ * → 到 Claude 對話說一聲 → 每個場景五種介紹詞（各 30–50 字）寫回這一頁。
  *
  * 規則與流程：`src/lib/shoot-plan.ts` 檔頭。資料：表 `shoot_project`／`shoot_frame`（`lib/shoot-store.ts`）。
  * Claude 那一側：`npm run storyboard -- list|pull|push`（scripts/storyboard.mjs）。
@@ -41,10 +41,10 @@ export default async function StoryboardPage({ searchParams }: { searchParams: P
     <div className={styles.page}>
       <header className={styles.head}>
         <h1 className={styles.h1}>
-          <Icon name="camera" size={22} /> 開箱拍攝分鏡
+          <Icon name="camera" size={22} /> 開箱介紹詞
         </h1>
         <p className={styles.lede}>
-          拍之前先把房子的空景傳上來，回來就有 <b>2～3 組拍攝分鏡＋逐字口播稿</b>，現場拿著手機照拍。
+          把房子全室的照片或影片一次傳上來，回來每個場景都有 <b>五種版本的介紹詞</b>（每句大約 30–50 字），挑順口的念。
           影片只會在你的手機裡截幾張畫面傳上來，<b>影片本身不上傳</b>。
         </p>
       </header>

@@ -1,16 +1,16 @@
 /**
- * 開箱拍攝分鏡 —— Claude 那一側的三個指令（連正式資料庫，要帶 .env.local）
+ * 開箱介紹詞（原「開箱拍攝分鏡」，2026-12-09 同日改主軸）—— Claude 那一側的三個指令（連正式資料庫，要帶 .env.local）
  *
- *   npm run storyboard -- list                 列出案子與狀態（等分鏡的排前面）
- *   npm run storyboard -- pull <編號>           把這間的空景截圖拉到本機，一段影片拼成一張圖＋brief.md
- *   npm run storyboard -- push <編號> <json檔>  把分鏡寫回資料庫（先過 parseShootResult，不合格不寫）
+ *   npm run storyboard -- list                 列出案子與狀態（等介紹詞的排前面）
+ *   npm run storyboard -- pull <編號>           把這間的照片／截圖拉到本機，一段拼成一張圖＋brief.md
+ *   npm run storyboard -- push <編號> <json檔>  把介紹詞寫回資料庫（先過 parseShootResult，不合格不寫）
  *
  * 截圖拉到 repo 外面（預設 ../影片/開箱分鏡/<編號>_<名稱>/）—— 官網 repo 是公開的，屋內照片不進版控。
  * 只讀 shoot_project／shoot_frame；push 只 UPDATE 指定編號那一列的 result。沒有 DELETE。
  *
- * 分鏡 JSON 的形狀（細節 src/lib/shoot-plan.ts）：
- *   { "plans": [ { "title": "A｜…", "idea": "…", "shots": [ { "time": "0–5 秒", "space": "玄關",
- *       "shot": "怎麼拍", "line": "逐字口播稿", "tip": "選填" } ], "caption": "選填" } ], "note": "選填" }
+ * 介紹詞 JSON 的形狀（細節 src/lib/shoot-plan.ts）：
+ *   { "scenes": [ { "space": "客廳＋餐廳", "clips": [1, 3, 4], "lines": ["版本一", …剛好五句] } ], "note": "選填" }
+ *   每句 30–50 字（只數要念的字）；同一個空間拍了好幾段就併成一個場景，clips 列出是哪幾段（畫面拿來放縮圖）。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -19,7 +19,7 @@ register("./alias-hooks.mjs", import.meta.url);
 
 const { db } = await import("../src/lib/db.ts");
 const { listShootProjects, getShootProject, saveShootResult } = await import("../src/lib/shoot-store.ts");
-const { projectStatus, STATUS_TEXT, planSpokenLength, estimateSeconds } = await import("../src/lib/shoot-plan.ts");
+const { projectStatus, STATUS_TEXT, spokenLength } = await import("../src/lib/shoot-plan.ts");
 
 const [cmd, id, file] = process.argv.slice(2);
 const OUT_ROOT = process.env.SHOOT_DIR || path.resolve("..", "影片", "開箱分鏡");
@@ -81,7 +81,7 @@ async function pull() {
     );
     console.log(`  ✓ ${name}（${tiles.length} 張）`);
   }
-  if (p.result) brief.push("", "## 已經寫過的分鏡", "", "```json", JSON.stringify(p.result, null, 2), "```");
+  if (p.result) brief.push("", "## 已經寫過的介紹詞", "", "```json", JSON.stringify(p.result, null, 2), "```");
   fs.writeFileSync(path.join(dir, "brief.md"), brief.join("\n"), "utf8");
   console.log(`拉好了：${dir}`);
 }
@@ -90,9 +90,8 @@ async function push() {
   if (!file) throw new Error("少了 json 檔路徑");
   const raw = fs.readFileSync(file, "utf8");
   const result = await saveShootResult(id, raw);
-  for (const pl of result.plans) {
-    const n = planSpokenLength(pl);
-    console.log(`  ✓ ${pl.title}：${pl.shots.length} 個鏡頭、口播 ${n} 字（約 ${estimateSeconds(n)} 秒）`);
+  for (const sc of result.scenes) {
+    console.log(`  ✓ ${sc.space}：${sc.lines.map((l) => spokenLength(l)).join("／")} 字`);
   }
   console.log(`已寫回編號 ${id}，他在 /admin/storyboard?p=${id} 看得到。`);
 }
