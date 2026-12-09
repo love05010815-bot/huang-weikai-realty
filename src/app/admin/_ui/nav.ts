@@ -92,6 +92,13 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ],
   },
   {
+    title: "短影音",
+    items: [
+      // 拍 1 分鐘房屋開箱之前：上傳空景（瀏覽器截畫面，影片不上傳）→ 到 Claude 對話說一聲 → 2～3 組分鏡＋逐字口播稿寫回這頁。表 shoot_project／shoot_frame。
+      { href: "/admin/storyboard", label: "開箱拍攝分鏡", icon: "camera" },
+    ],
+  },
+  {
     title: "房產新聞",
     items: [
       // 每天早上自動抓進來的房產新聞（海線 → 中部 → 全台），他在這裡挑、按「拿去做」。抓取邏輯在 lib/news-fetch.ts。
