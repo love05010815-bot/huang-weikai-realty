@@ -40,12 +40,14 @@ t("截圖秒數：不到 1.5 秒只截中間一張；長度讀不到回空陣列
 });
 
 const L = [
-  "一進門客廳跟餐廳是連在一起的，格局很方正，沙發餐桌怎麼擺都不會卡。",
-  "這個客餐廳是長方形的，沒有奇怪的角落，家具很好配，動線走起來也很順。",
-  "客廳這一整面落地窗一拉開，光線整個照進來，白天在家幾乎都不用開燈。",
-  "你看客廳這個深度，三人座的沙發放下去，後面還能再擺一張六人坐的大餐桌。",
-  "客廳跟餐廳在同一個空間，你煮好飯端出來，家人就坐在旁邊看電視、聊天，感情很好。",
+  "一進門就是客廳跟餐廳，兩個連在一起，格局很方正，沙發、餐桌怎麼擺都不會卡卡的，走起路來也很順，不用繞來繞去。",
+  "客廳跟餐廳在同一個空間，煮好飯端出來，家人就坐在旁邊看電視，講話都聽得到，一家人在家的時間自然就會待在一起。",
+  "客餐廳採一字型的開放式規劃，格局方正、沒有畸零角落，家具配置的彈性高，空間利用率也好，實際使用起來會比坪數感覺更寬敞。",
+  "從玄關到落地窗是一條完整的採光軸線，自然光可以深入室內，公共空間的明亮度相當好，白天在家幾乎不需要依賴人工照明。",
+  "客廳與餐廳整合在同一個場域，動線單純不迂迴，目前是全新未入住的屋況，交屋之後可以依照自己的需求直接規劃裝修。",
 ];
+// 12/10 之前的長度（30–50 字）：現在要退
+const OLD_LEN = "客廳這一整面落地窗一拉開，光線整個照進來，白天在家幾乎都不用開燈。";
 const good = { scenes: [{ space: "客廳＋餐廳", clips: [1, 3, 3, "x", 0], lines: L }], note: "整體提醒" };
 
 t("介紹詞：合格的過關，字串也吃（JSON 文字）；clips 去重、不是正整數的丟掉", () => {
@@ -86,9 +88,13 @@ t("介紹詞：沒場景名、沒場景、不是 JSON、舊的分鏡格式（pla
   assert.ok(!parseShootResult(null).ok);
   assert.ok(!parseShootResult({ plans: [{ title: "A", shots: [{ shot: "x", line: "y" }] }] }).ok);
 });
-t("字數只數要念的字，標點空白不算；範例每句都在 30–50 字內", () => {
+t("字數只數要念的字，標點空白不算；範例每句都在 45–55 字內；舊的三十幾字長度現在太短", () => {
   assert.equal(spokenLength("欸，今天 帶你看！3房"), 8);
-  for (const l of L) assert.ok(spokenLength(l) >= 30 && spokenLength(l) <= 50, `${spokenLength(l)} 字：${l}`);
+  for (const l of L) assert.ok(spokenLength(l) >= 45 && spokenLength(l) <= 55, `${spokenLength(l)} 字：${l}`);
+  const old = structuredClone(good);
+  old.scenes[0].lines[1] = OLD_LEN;
+  const r = parseShootResult(old);
+  assert.ok(!r.ok && r.error.includes("太短") && r.error.includes("50 字上下"));
 });
 t("複製用的文字：一個場景＝場景名＋五句編號；全部＝場景之間空一行", () => {
   const r = parseShootResult({ scenes: [good.scenes[0], { space: "主臥", lines: L }] }).result;

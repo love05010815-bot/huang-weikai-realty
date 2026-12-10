@@ -62,12 +62,16 @@ export const CASUAL_VERSIONS = 2;
 export function versionLabel(i: number): string {
   return i < CASUAL_VERSIONS ? `口語 ${i + 1}` : `專業 ${i - CASUAL_VERSIONS + 1}`;
 }
-/** 他要的長度：大約 30–50 字（只數要念的字） */
-export const LINE_MIN = 30;
-export const LINE_MAX = 50;
-/** 「大約」的容許範圍：超出這個就退，不存進去 */
-const LINE_HARD_MIN = 26;
-const LINE_HARD_MAX = 54;
+/**
+ * 他要的長度（只數要念的字）：一開始說「大約 30–50 字」，2026-12-10 改口「文案改 50 字」
+ * → 每句 50 字上下，畫面上 45–55 算正常。
+ */
+export const LINE_TARGET = 50;
+export const LINE_MIN = 45;
+export const LINE_MAX = 55;
+/** 「上下」的容許範圍：超出這個就退，不存進去 */
+const LINE_HARD_MIN = 42;
+const LINE_HARD_MAX = 58;
 
 export type Scene = {
   /** 場景名：「客廳＋餐廳」「主臥」 */
@@ -128,8 +132,8 @@ export function parseShootResult(input: unknown): ParseOutcome {
       const n = spokenLength(line);
       const at = `${where}（${space}）第 ${j + 1} 版`;
       if (!line) return { ok: false, error: `${at}是空的` };
-      if (n < LINE_HARD_MIN) return { ok: false, error: `${at}太短（${n} 字，要 ${LINE_MIN}–${LINE_MAX}）` };
-      if (n > LINE_HARD_MAX) return { ok: false, error: `${at}太長（${n} 字，要 ${LINE_MIN}–${LINE_MAX}）` };
+      if (n < LINE_HARD_MIN) return { ok: false, error: `${at}太短（${n} 字，要 ${LINE_TARGET} 字上下）` };
+      if (n > LINE_HARD_MAX) return { ok: false, error: `${at}太長（${n} 字，要 ${LINE_TARGET} 字上下）` };
       if (lines.includes(line)) return { ok: false, error: `${at}跟前面的版本一模一樣` };
       lines.push(line);
     }

@@ -94,7 +94,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
   {
     title: "短影音",
     items: [
-      // 上傳全室照片／影片（瀏覽器截畫面，影片不上傳）→ 到 Claude 對話說一聲 → 每個場景五種介紹詞（各 30–50 字）寫回這頁。12/09 同日由「拍攝分鏡」改主軸。表 shoot_project／shoot_frame。
+      // 上傳全室照片／影片（瀏覽器截畫面，影片不上傳）→ 到 Claude 對話說一聲 → 每個場景五種介紹詞（各 50 字上下）寫回這頁。12/09 同日由「拍攝分鏡」改主軸。表 shoot_project／shoot_frame。
       { href: "/admin/storyboard", label: "開箱介紹詞", icon: "camera" },
     ],
   },

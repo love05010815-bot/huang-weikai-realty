@@ -10,7 +10,7 @@
  *
  * 介紹詞 JSON 的形狀（細節 src/lib/shoot-plan.ts）：
  *   { "scenes": [ { "space": "客廳＋餐廳", "clips": [1, 3, 4], "lines": ["版本一", …剛好五句] } ], "note": "選填" }
- *   每句 30–50 字（只數要念的字）；同一個空間拍了好幾段就併成一個場景，clips 列出是哪幾段（畫面拿來放縮圖）。
+ *   每句 50 字上下（只數要念的字；45–55 算正常，42–58 以外整份退）；同一個空間拍了好幾段就併成一個場景，clips 列出是哪幾段（畫面拿來放縮圖）。
  */
 import fs from "node:fs";
 import path from "node:path";
