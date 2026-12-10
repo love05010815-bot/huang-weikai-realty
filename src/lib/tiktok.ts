@@ -24,6 +24,7 @@
  */
 import { getConfig, setConfig } from "@/lib/google-calendar";
 import type { PlatformVideoFetch, VideoStat } from "@/lib/video-stats-types";
+import { isPublishTempUrl, isTiktokUploadUrl, planTiktokChunks, type TiktokChunkPlan } from "@/lib/video-publish-plan";
 
 const AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/";
 const TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/";
@@ -36,13 +37,17 @@ const BASE_URL = process.env.APPOINTMENT_BASE_URL || "https://example.com";
 
 export const TIKTOK_REDIRECT_URI = `${BASE_URL}/api/admin/tiktok/callback`;
 
-const SCOPES = "user.info.basic,video.list";
+// 2026-12-10 加 video.upload：影片上架把檔案送進他 TikTok App 的草稿匣（Content Posting API）。
+// 🔴 這個 scope 要先在開發者後台的 App 裡加好，不然授權頁會直接報錯（連原本的觀看數都綁不了）。
+const SCOPES = "user.info.basic,video.list,video.upload";
 
 const ACCESS_KEY = "tiktok_access_token";
 const ACCESS_EXPIRES_KEY = "tiktok_access_expires";
 const REFRESH_KEY = "tiktok_refresh_token";
 const OPEN_ID_KEY = "tiktok_open_id";
 const NAME_KEY = "tiktok_display_name";
+/** 這把權杖實際拿到哪些 scope（換權杖的回應裡有）。影片上架靠它判斷 video.upload 到位了沒 */
+const SCOPE_KEY = "tiktok_scope";
 
 export function isTiktokConfigured(): boolean {
   return Boolean(CLIENT_KEY && CLIENT_SECRET);
@@ -69,6 +74,7 @@ type TokenResponse = {
   expires_in?: number;
   refresh_token?: string;
   open_id?: string;
+  scope?: string;
   error?: string;
   error_description?: string;
 };
@@ -94,6 +100,7 @@ async function requestToken(
     // 🔴 refresh token 會輪替：回應裡有新的就一定要存，舊的已經作廢
     if (d.refresh_token) await setConfig(REFRESH_KEY, d.refresh_token);
     if (d.open_id) await setConfig(OPEN_ID_KEY, d.open_id);
+    if (d.scope) await setConfig(SCOPE_KEY, d.scope);
     return { ok: true, accessToken: d.access_token };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -232,5 +239,161 @@ export async function fetchTiktokVideoStats(max = 300): Promise<PlatformVideoFet
     console.error("[tiktok] 抓影片觀看數例外:", e);
     base.error = e instanceof Error ? e.message : String(e);
     return base;
+  }
+}
+
+// ---------------------------------------------------------------- 影片上架（送進草稿匣）
+
+/**
+ * 影片上架那一頁要知道的三件事：金鑰設了沒、綁了沒、這把權杖有沒有 video.upload。
+ * scope 是 2026-12-10 才開始存的 —— 在那之前綁的沒有這筆紀錄，一律當成「還沒有」，反正也要重新綁定。
+ */
+export async function getTiktokPublishStatus(): Promise<{
+  configured: boolean;
+  bound: boolean;
+  accountName: string | null;
+  canUpload: boolean;
+}> {
+  if (!isTiktokConfigured()) return { configured: false, bound: false, accountName: null, canUpload: false };
+  const [refresh, name, scope] = await Promise.all([getConfig(REFRESH_KEY), getConfig(NAME_KEY), getConfig(SCOPE_KEY)]);
+  return {
+    configured: true,
+    bound: Boolean(refresh),
+    accountName: name,
+    canUpload: Boolean(refresh) && (scope || "").split(",").map((s) => s.trim()).includes("video.upload"),
+  };
+}
+
+type TiktokApiError = { code?: string; message?: string };
+
+function tiktokInitError(status: number, err: TiktokApiError | undefined): string {
+  switch (err?.code) {
+    case "scope_not_authorized":
+      return "這把 TikTok 授權沒有 video.upload 權限，要到開發者後台加好後重新綁定";
+    case "spam_risk_too_many_pending_share":
+      return "TikTok 草稿匣裡還有 5 支沒發（24 小時內最多 5 支待發），先到 App 把之前的發掉或刪掉";
+    case "spam_risk_user_banned_from_posting":
+      return "TikTok 說這個帳號目前被限制發文";
+    case "access_token_invalid":
+      return "TikTok 授權失效了，要重新綁定";
+    case "rate_limit_exceeded":
+      return "TikTok 說太頻繁了，等一分鐘再試";
+    default:
+      return err?.message || err?.code || `TikTok 回 ${status}`;
+  }
+}
+
+/**
+ * 向 TikTok 開一個「送進草稿匣」的上傳。回上傳網址與切塊方式，檔案由瀏覽器直接 PUT 給 TikTok。
+ *
+ * 為什麼是草稿匣（inbox）不是直接發佈：未稽核的 App 直接發佈一律只有自己看得到；
+ * 草稿匣這條路是他在 TikTok App 裡自己按發佈，公開範圍他自己選。說明文字也是在 App 裡打。
+ */
+export async function startTiktokInboxUpload(
+  size: number,
+): Promise<{ ok: true; publishId: string; uploadUrl: string; plan: TiktokChunkPlan } | { ok: false; error: string }> {
+  const t = await getAccessToken();
+  if (!t.ok) return t;
+  let plan: TiktokChunkPlan;
+  try {
+    plan = planTiktokChunks(size);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+  try {
+    const res = await fetch(`${API}/post/publish/inbox/video/init/`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${t.token}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({
+        source_info: {
+          source: "FILE_UPLOAD",
+          video_size: size,
+          chunk_size: plan.chunkSize,
+          total_chunk_count: plan.totalChunkCount,
+        },
+      }),
+      cache: "no-store",
+    });
+    const j = (await res.json().catch(() => ({}))) as {
+      data?: { publish_id?: string; upload_url?: string };
+      error?: TiktokApiError;
+    };
+    if (!res.ok || (j.error?.code && j.error.code !== "ok") || !j.data?.publish_id || !j.data.upload_url) {
+      return { ok: false, error: tiktokInitError(res.status, j.error) };
+    }
+    return { ok: true, publishId: j.data.publish_id, uploadUrl: j.data.upload_url, plan };
+  } catch (e) {
+    console.error("[tiktok] 開草稿匣上傳例外:", e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 上傳完之後問 TikTok：收到了沒、進草稿匣了沒 */
+export async function getTiktokUploadStatus(
+  publishId: string,
+): Promise<{ ok: true; status: string; failReason: string | null } | { ok: false; error: string }> {
+  const t = await getAccessToken();
+  if (!t.ok) return t;
+  try {
+    const res = await fetch(`${API}/post/publish/status/fetch/`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${t.token}`, "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ publish_id: publishId }),
+      cache: "no-store",
+    });
+    const j = (await res.json().catch(() => ({}))) as {
+      data?: { status?: string; fail_reason?: string };
+      error?: TiktokApiError;
+    };
+    if (!res.ok || (j.error?.code && j.error.code !== "ok") || !j.data?.status) {
+      return { ok: false, error: j.error?.message || j.error?.code || `TikTok 回 ${res.status}` };
+    }
+    return { ok: true, status: j.data.status, failReason: j.data.fail_reason || null };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * 備用路：瀏覽器直傳被擋（跨網域）時，伺服器從我們的暫存檔抓一塊、轉交給 TikTok。
+ * 兩頭的網址都只准是自己人（暫存 Blob／TikTok 的網域），免得這支被拿來當跳板。
+ * 回 done=true 表示 TikTok 說整支都收齊了（201）。
+ */
+export async function relayTiktokChunk(input: {
+  blobUrl: string;
+  uploadUrl: string;
+  start: number;
+  end: number;
+  total: number;
+  mime: string;
+}): Promise<{ ok: true; done: boolean } | { ok: false; error: string }> {
+  if (!isPublishTempUrl(input.blobUrl) || !isTiktokUploadUrl(input.uploadUrl)) return { ok: false, error: "網址不對" };
+  const { start, end, total } = input;
+  if (!(start >= 0 && end >= start && end < total) || end - start + 1 > 128 * 1024 * 1024) {
+    return { ok: false, error: "切塊範圍不對" };
+  }
+  try {
+    const src = await fetch(input.blobUrl, { headers: { Range: `bytes=${start}-${end}` }, cache: "no-store" });
+    if (src.status !== 206 && !(src.status === 200 && start === 0 && end === total - 1)) {
+      return { ok: false, error: `讀暫存檔失敗（${src.status}）` };
+    }
+    const body = await src.arrayBuffer();
+    if (body.byteLength !== end - start + 1) return { ok: false, error: "暫存檔讀到的大小不對" };
+    const res = await fetch(input.uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": input.mime,
+        "Content-Length": String(body.byteLength),
+        "Content-Range": `bytes ${start}-${end}/${total}`,
+      },
+      body,
+      cache: "no-store",
+    });
+    if (res.status === 201) return { ok: true, done: true };
+    if (res.status === 206) return { ok: true, done: false };
+    return { ok: false, error: `TikTok 不收這一塊（${res.status}）` };
+  } catch (e) {
+    console.error("[tiktok] 代傳一塊例外:", e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }

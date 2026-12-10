@@ -14,6 +14,9 @@ import { revalidatePath } from "next/cache";
 import { isCurrentUserAdmin } from "@/lib/admin-check";
 import { createVideo, isVideoCategory, validateVideo, type VideoCategory } from "@/lib/videos";
 import { getUploadedYoutubeVideo, isYoutubeBound, startYoutubeUpload, type YoutubePrivacy } from "@/lib/youtube";
+import { advanceInstagramReel, getFacebookVideoStatus, startFacebookVideo, startInstagramReel } from "@/lib/meta";
+import { getTiktokUploadStatus, relayTiktokChunk, startTiktokInboxUpload } from "@/lib/tiktok";
+import { PUBLISH_TEMP_PREFIX, isPublishTempUrl, socialCaption } from "@/lib/video-publish-plan";
 
 const PRIVACY: YoutubePrivacy[] = ["public", "unlisted", "private"];
 
@@ -114,4 +117,106 @@ export async function finishYoutubePublishAction(input: {
   revalidatePath("/videos");
   revalidatePath("/admin/videos");
   return { ...done, siteAdded: true, siteNote: null };
+}
+
+// ---------------------------------------------------------------- Facebook／Instagram／TikTok（2026-12-10）
+//
+// FB、IG 不收瀏覽器直傳（rupload.facebook.com 預檢回 403），只能給一條公開網址讓它們自己來抓：
+// 瀏覽器先把檔案直傳到 Blob 的 tmp-publish/ 底下 → 這裡把網址交給 FB／IG → 抓完就刪。
+// TikTok 是瀏覽器直接 PUT 給 TikTok，不佔 Blob；直傳被擋才退回「伺服器從暫存檔一塊一塊轉交」。
+
+type Fail = { ok: false; error: string };
+
+/** 暫存檔留超過這麼久就當孤兒清掉（正常流程幾分鐘內就會自己刪） */
+const TEMP_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+export async function beginFacebookPublishAction(input: {
+  blobUrl: string;
+  title: string;
+  description: string;
+  asReel: boolean;
+}): Promise<{ ok: true; videoId: string } | Fail> {
+  if (!(await isCurrentUserAdmin())) return { ok: false, error: "權限不足" };
+  if (!isPublishTempUrl(input.blobUrl)) return { ok: false, error: "暫存影片的網址不對" };
+  const title = clean(input.title, 100);
+  if (!title) return { ok: false, error: "標題不能空白" };
+  return startFacebookVideo({
+    fileUrl: input.blobUrl,
+    title,
+    caption: socialCaption(title, clean(input.description, 5000), 5000),
+    asReel: Boolean(input.asReel),
+  });
+}
+
+export async function checkFacebookPublishAction(videoId: string) {
+  if (!(await isCurrentUserAdmin())) return { ok: false as const, error: "權限不足" };
+  if (!/^\d{5,30}$/.test(videoId || "")) return { ok: false as const, error: "影片編號不對" };
+  return getFacebookVideoStatus(videoId);
+}
+
+export async function beginInstagramPublishAction(input: {
+  blobUrl: string;
+  title: string;
+  description: string;
+}): Promise<{ ok: true; containerId: string } | Fail> {
+  if (!(await isCurrentUserAdmin())) return { ok: false, error: "權限不足" };
+  if (!isPublishTempUrl(input.blobUrl)) return { ok: false, error: "暫存影片的網址不對" };
+  const title = clean(input.title, 100);
+  if (!title) return { ok: false, error: "標題不能空白" };
+  return startInstagramReel({ videoUrl: input.blobUrl, caption: socialCaption(title, clean(input.description, 5000)) });
+}
+
+/** 問 IG 轉檔好了沒；好了這一步就順手發佈 */
+export async function advanceInstagramPublishAction(containerId: string) {
+  if (!(await isCurrentUserAdmin())) return { ok: false as const, error: "權限不足" };
+  if (!/^\d{5,30}$/.test(containerId || "")) return { ok: false as const, error: "容器編號不對" };
+  return advanceInstagramReel(containerId);
+}
+
+export async function beginTiktokUploadAction(input: { size: number; mime: string }) {
+  if (!(await isCurrentUserAdmin())) return { ok: false as const, error: "權限不足" };
+  if (!Number.isFinite(input.size) || input.size <= 0) return { ok: false as const, error: "還沒選影片檔" };
+  if (!/^video\//.test(input.mime || "")) return { ok: false as const, error: "這個檔不是影片" };
+  return startTiktokInboxUpload(input.size);
+}
+
+export async function checkTiktokUploadAction(publishId: string) {
+  if (!(await isCurrentUserAdmin())) return { ok: false as const, error: "權限不足" };
+  if (!/^[\w.~-]{4,64}$/.test(publishId || "")) return { ok: false as const, error: "上傳編號不對" };
+  return getTiktokUploadStatus(publishId);
+}
+
+export async function relayTiktokChunkAction(input: {
+  blobUrl: string;
+  uploadUrl: string;
+  start: number;
+  end: number;
+  total: number;
+  mime: string;
+}) {
+  if (!(await isCurrentUserAdmin())) return { ok: false as const, error: "權限不足" };
+  if (!/^video\/(mp4|quicktime|webm)$/.test(input.mime || "")) return { ok: false as const, error: "這個檔不是影片" };
+  return relayTiktokChunk(input);
+}
+
+/**
+ * 刪暫存影片。url 給了就刪那一支；不管有沒有給，都順手把 tmp-publish/ 底下放超過兩小時的孤兒清掉
+ * （他傳到一半關掉分頁的那種）。🔴 只准動 tmp-publish/ 前綴 —— 同一個 Blob 裡還有精選好案的照片。
+ */
+export async function cleanupPublishTempAction(url: string | null): Promise<{ ok: true; removed: number } | Fail> {
+  if (!(await isCurrentUserAdmin())) return { ok: false, error: "權限不足" };
+  try {
+    const { del, list } = await import("@vercel/blob");
+    const targets = new Set<string>();
+    if (url && isPublishTempUrl(url)) targets.add(url);
+    const old = await list({ prefix: PUBLISH_TEMP_PREFIX, limit: 100 });
+    for (const b of old.blobs) {
+      if (isPublishTempUrl(b.url) && Date.now() - new Date(b.uploadedAt).getTime() > TEMP_MAX_AGE_MS) targets.add(b.url);
+    }
+    if (targets.size > 0) await del([...targets]);
+    return { ok: true, removed: targets.size };
+  } catch (e) {
+    console.error("[video-publish] 清暫存影片失敗:", e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }

@@ -59,6 +59,9 @@ const SCOPES = [
   // 2026-11-19：IG 影片觀看數。走商家版登入（config_id）時這個清單不會被送出去，
   // 要到 Meta 後台那個「設定」裡自己勾這一項，再回來重新綁定。
   "instagram_manage_insights",
+  // 2026-12-10：影片上架（/admin/videos/publish）。同樣要到 Meta 後台那個「設定」裡自己勾，再重新綁定。
+  "pages_manage_posts",
+  "instagram_content_publish",
 ].join(",");
 
 const PAGE_TOKEN_KEY = "meta_page_token";
@@ -700,5 +703,235 @@ export async function fetchInstagramVideoStats(max = 200): Promise<PlatformVideo
     console.error("[meta] 抓 IG 影片觀看數例外:", e);
     base.error = e instanceof Error ? e.message : String(e);
     return base;
+  }
+}
+
+// ---------------------------------------------------------------- 影片上架（/admin/videos/publish）
+
+const GRAPH_VIDEO = "https://graph-video.facebook.com/v21.0";
+const RUPLOAD = "https://rupload.facebook.com";
+
+/**
+ * 現在這把粉專權杖有沒有發文的權限。
+ *
+ * 2026-12-10：發影片要多兩個權限 —— 粉專 `pages_manage_posts`、IG `instagram_content_publish`。
+ * 權限是他在 Meta 後台那個登入「設定」裡勾、再重新綁定才會進到權杖裡，
+ * 所以每次開頁面直接問 Meta「這把權杖有哪些權限」（debug_token），不靠我們自己記。
+ */
+export async function getMetaPublishStatus(): Promise<{
+  bound: boolean;
+  pageName: string | null;
+  igUsername: string | null;
+  hasIg: boolean;
+  canPostPage: boolean;
+  canPostIg: boolean;
+  /** 問權限這一步本身失敗的原因（失敗時兩個 can 都是 false） */
+  error: string | null;
+}> {
+  const none = { bound: false, pageName: null, igUsername: null, hasIg: false, canPostPage: false, canPostIg: false, error: null };
+  if (!isMetaConfigured()) return none;
+  const [token, bound] = await Promise.all([getConfig(PAGE_TOKEN_KEY), getBoundMeta()]);
+  if (!token || !bound) return none;
+  const base = { ...none, bound: true, pageName: bound.pageName, igUsername: bound.igUsername, hasIg: Boolean(bound.igUserId) };
+  try {
+    const res = await fetch(
+      `${GRAPH}/debug_token?${new URLSearchParams({ input_token: token, access_token: `${APP_ID}|${APP_SECRET}` })}`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return { ...base, error: await readGraphError(res) };
+    const d = (await res.json()) as { data?: { scopes?: string[]; is_valid?: boolean } };
+    if (d.data?.is_valid === false) return { ...base, error: "Meta 說這把授權已經失效，要重新綁定" };
+    const scopes = d.data?.scopes ?? [];
+    return {
+      ...base,
+      canPostPage: scopes.includes("pages_manage_posts"),
+      canPostIg: scopes.includes("instagram_content_publish") && Boolean(bound.igUserId),
+    };
+  } catch (e) {
+    return { ...base, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function graphPost(url: string, fields: Record<string, string>, headers?: Record<string, string>) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers },
+    body: new URLSearchParams(fields),
+    cache: "no-store",
+  });
+  if (!res.ok) return { ok: false as const, error: await readGraphError(res) };
+  return { ok: true as const, data: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+}
+
+/**
+ * 把一支影片發到粉專。影片檔由 Facebook **自己到 fileUrl 去抓**（我們暫存在 Blob 的公開網址）——
+ * 2026-12-10 實測 rupload.facebook.com 不收瀏覽器直傳（預檢回 403、沒有 CORS 標頭）。
+ *
+ * asReel：直式 3～90 秒走 Reels（開始 → 交網址 → 完成發佈三步）；其餘走粉專一般影片（一步）。
+ * 回來的 videoId 之後拿去問 getFacebookVideoStatus。
+ */
+export async function startFacebookVideo(input: {
+  fileUrl: string;
+  title: string;
+  caption: string;
+  asReel: boolean;
+}): Promise<{ ok: true; videoId: string } | { ok: false; error: string }> {
+  const [token, bound] = await Promise.all([getConfig(PAGE_TOKEN_KEY), getBoundMeta()]);
+  if (!token || !bound) return { ok: false, error: "還沒綁定 Facebook 粉專" };
+  try {
+    if (!input.asReel) {
+      const r = await graphPost(`${GRAPH_VIDEO}/${bound.pageId}/videos`, {
+        file_url: input.fileUrl,
+        title: input.title,
+        description: input.caption,
+        access_token: token,
+      });
+      if (!r.ok) return r;
+      const id = typeof r.data.id === "string" ? r.data.id : "";
+      return id ? { ok: true, videoId: id } : { ok: false, error: "Facebook 沒有回影片編號" };
+    }
+
+    const start = await graphPost(`${GRAPH}/${bound.pageId}/video_reels`, { upload_phase: "start", access_token: token });
+    if (!start.ok) return start;
+    const videoId = typeof start.data.video_id === "string" ? start.data.video_id : "";
+    if (!videoId) return { ok: false, error: "Facebook 沒有回影片編號" };
+
+    const up = await fetch(`${RUPLOAD}/video-upload/v21.0/${videoId}`, {
+      method: "POST",
+      headers: { Authorization: `OAuth ${token}`, file_url: input.fileUrl },
+      cache: "no-store",
+    });
+    if (!up.ok) return { ok: false, error: `Facebook 抓不到影片檔：${await readGraphError(up)}` };
+
+    const fin = await graphPost(`${GRAPH}/${bound.pageId}/video_reels`, {
+      upload_phase: "finish",
+      video_id: videoId,
+      video_state: "PUBLISHED",
+      title: input.title,
+      description: input.caption,
+      access_token: token,
+    });
+    if (!fin.ok) return fin;
+    return { ok: true, videoId };
+  } catch (e) {
+    console.error("[meta] 發粉專影片例外:", e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+type FbPhase = { status?: string; error?: { message?: string }; errors?: Array<{ message?: string }>; publish_status?: string };
+
+/**
+ * 那支影片現在到哪了。
+ *   fetched ＝ Facebook 已經把檔案抓走了（暫存檔可以刪）
+ *   state   ＝ processing（還在轉檔）／published（發出去了）／error
+ */
+export async function getFacebookVideoStatus(
+  videoId: string,
+): Promise<{ ok: true; state: "processing" | "published" | "error"; fetched: boolean; detail: string | null; permalink: string | null } | { ok: false; error: string }> {
+  const token = await getConfig(PAGE_TOKEN_KEY);
+  if (!token) return { ok: false, error: "還沒綁定 Facebook 粉專" };
+  try {
+    const res = await fetch(
+      `${GRAPH}/${encodeURIComponent(videoId)}?${new URLSearchParams({ fields: "status,permalink_url", access_token: token })}`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return { ok: false, error: await readGraphError(res) };
+    const d = (await res.json()) as {
+      permalink_url?: string;
+      status?: { video_status?: string; uploading_phase?: FbPhase; processing_phase?: FbPhase; publishing_phase?: FbPhase };
+    };
+    const s = d.status ?? {};
+    const phaseError = (p?: FbPhase) => p?.error?.message || p?.errors?.[0]?.message || null;
+    const detail = phaseError(s.uploading_phase) || phaseError(s.processing_phase) || phaseError(s.publishing_phase);
+    const failed =
+      Boolean(detail) ||
+      ["error", "upload_failed", "expired"].includes(s.video_status || "") ||
+      [s.uploading_phase, s.processing_phase, s.publishing_phase].some((p) => p?.status === "error");
+    const published =
+      s.publishing_phase?.publish_status === "published" ||
+      (s.video_status === "ready" && s.publishing_phase?.status !== "not_started");
+    const permalink = d.permalink_url
+      ? d.permalink_url.startsWith("http")
+        ? d.permalink_url
+        : `https://www.facebook.com${d.permalink_url}`
+      : null;
+    return {
+      ok: true,
+      state: failed ? "error" : published ? "published" : "processing",
+      fetched: failed || published || s.uploading_phase?.status === "complete",
+      detail,
+      permalink,
+    };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** IG Reels 第一步：開一個「容器」，Instagram 會自己到 videoUrl 抓檔。回容器編號 */
+export async function startInstagramReel(input: {
+  videoUrl: string;
+  caption: string;
+}): Promise<{ ok: true; containerId: string } | { ok: false; error: string }> {
+  const [token, bound] = await Promise.all([getConfig(PAGE_TOKEN_KEY), getBoundMeta()]);
+  if (!token || !bound?.igUserId) return { ok: false, error: "還沒綁定 Instagram（或粉專沒有連 IG 專業帳號）" };
+  try {
+    const r = await graphPost(`${GRAPH}/${bound.igUserId}/media`, {
+      media_type: "REELS",
+      video_url: input.videoUrl,
+      caption: input.caption,
+      share_to_feed: "true",
+      access_token: token,
+    });
+    if (!r.ok) return r;
+    const id = typeof r.data.id === "string" ? r.data.id : "";
+    return id ? { ok: true, containerId: id } : { ok: false, error: "Instagram 沒有回容器編號" };
+  } catch (e) {
+    console.error("[meta] 開 IG 容器例外:", e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * IG 第二、三步：問容器好了沒；好了（FINISHED）就按發佈，回貼文連結。
+ * 回 state=processing 表示還在轉檔，過幾秒再問一次。
+ */
+export async function advanceInstagramReel(
+  containerId: string,
+): Promise<{ ok: true; state: "processing" | "published" | "error"; detail: string | null; permalink: string | null } | { ok: false; error: string }> {
+  const [token, bound] = await Promise.all([getConfig(PAGE_TOKEN_KEY), getBoundMeta()]);
+  if (!token || !bound?.igUserId) return { ok: false, error: "還沒綁定 Instagram" };
+  try {
+    const res = await fetch(
+      `${GRAPH}/${encodeURIComponent(containerId)}?${new URLSearchParams({ fields: "status_code,status", access_token: token })}`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return { ok: false, error: await readGraphError(res) };
+    const d = (await res.json()) as { status_code?: string; status?: string };
+    if (d.status_code === "ERROR" || d.status_code === "EXPIRED") {
+      return { ok: true, state: "error", detail: d.status || d.status_code, permalink: null };
+    }
+    if (d.status_code === "PUBLISHED") return { ok: true, state: "published", detail: null, permalink: null };
+    if (d.status_code !== "FINISHED") return { ok: true, state: "processing", detail: null, permalink: null };
+
+    const pub = await graphPost(`${GRAPH}/${bound.igUserId}/media_publish`, { creation_id: containerId, access_token: token });
+    if (!pub.ok) return pub;
+    const mediaId = typeof pub.data.id === "string" ? pub.data.id : "";
+    // 連結只是方便他點開看，拿不到不算發佈失敗
+    let permalink: string | null = null;
+    if (mediaId) {
+      try {
+        const p = await fetch(`${GRAPH}/${mediaId}?${new URLSearchParams({ fields: "permalink", access_token: token })}`, {
+          cache: "no-store",
+        });
+        if (p.ok) permalink = ((await p.json()) as { permalink?: string }).permalink || null;
+      } catch {
+        /* 沒連結就不附 */
+      }
+    }
+    return { ok: true, state: "published", detail: null, permalink };
+  } catch (e) {
+    console.error("[meta] 發 IG Reels 例外:", e);
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
