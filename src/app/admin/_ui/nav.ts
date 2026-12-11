@@ -96,6 +96,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       // 上傳全室照片／影片（瀏覽器截畫面，影片不上傳）→ 到 Claude 對話說一聲 → 每個場景五種介紹詞（各 50 字上下）寫回這頁。12/09 同日由「拍攝分鏡」改主軸。表 shoot_project／shoot_frame。
       { href: "/admin/storyboard", label: "開箱介紹詞", icon: "camera" },
+      // 上傳影片範本／素材／配樂（瀏覽器直傳 Blob 的 video-maker/）＋需求 → 到 Claude 對話說一聲 → 影片與封面傳回這頁。2026-12-11。表 vmaker_project／vmaker_file／vmaker_version。
+      { href: "/admin/video-maker", label: "短影音製作", icon: "video" },
     ],
   },
   {

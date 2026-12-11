@@ -14,6 +14,8 @@
     "check:rental-sheet": "node --experimental-strip-types scripts/check-rental-sheet.mjs",
     "check:storyboard": "node --experimental-strip-types scripts/check-storyboard.mjs",
     "storyboard": "node --experimental-strip-types --env-file=.env.local scripts/storyboard.mjs",
+    "check:video-maker": "node --experimental-strip-types scripts/check-video-maker.mjs",
+    "video-maker": "node --experimental-strip-types --env-file=.env.local scripts/video-maker.mjs",
     "check:yield": "node --experimental-strip-types scripts/check-yield.mjs",
     "check:rival": "node --experimental-strip-types scripts/check-rival-parser.mjs && node --experimental-strip-types scripts/check-rival-analysis.mjs",
     "check:youth": "node --experimental-strip-types scripts/check-youth-loan.mjs",

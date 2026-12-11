@@ -147,9 +147,12 @@ type MetaResult = { ok: boolean; fetched: boolean };
 export default function PublishForm({
   youtubeChannel,
   targets,
+  preset,
 }: {
   youtubeChannel: string | null;
   targets: PublishTargets;
+  /** 從「短影音製作」帶過來的成品（/admin/videos/publish?vm=<編號>&v=<版號>）：開頁面就自己把檔案抓進來 */
+  preset?: { url: string; fileName: string; title: string } | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -175,6 +178,37 @@ export default function PublishForm({
   useEffect(() => {
     void cleanupPublishTempAction(null).catch(() => null);
   }, []);
+
+  // 從「短影音製作」帶成品過來：把 Blob 上那支影片抓進瀏覽器、當成他自己選的檔，後面的流程完全一樣
+  const [presetNote, setPresetNote] = useState<{ kind: "working" | "ok" | "error"; text: string } | null>(null);
+  const presetUrl = preset?.url ?? "";
+  const presetName = preset?.fileName ?? "";
+  const presetTitle = preset?.title ?? "";
+  useEffect(() => {
+    if (!presetUrl) return;
+    let dead = false;
+    setPresetNote({ kind: "working", text: "正在把「短影音製作」做好的影片帶過來…" });
+    setTitle((t) => t || presetTitle);
+    fetch(presetUrl)
+      .then((r) => {
+        if (!r.ok) throw new Error(`讀不到那支影片（${r.status}）`);
+        return r.blob();
+      })
+      .then((b) => {
+        if (dead) return;
+        const f = new File([b], presetName || "video.mp4", { type: b.type || "video/mp4" });
+        setFile(f);
+        setMeta(null);
+        void readVideoMeta(f).then((m) => !dead && setMeta(m));
+        setPresetNote({ kind: "ok", text: "已經帶入「短影音製作」做好的影片，不用再選檔。要換別支，直接在上面重選。" });
+      })
+      .catch((e) => {
+        if (!dead) setPresetNote({ kind: "error", text: `沒帶成功：${errText(e)}。回「短影音製作」下載影片，再從上面選檔。` });
+      });
+    return () => {
+      dead = true;
+    };
+  }, [presetUrl, presetName, presetTitle]);
 
   const useYt = toYoutube && Boolean(youtubeChannel);
   const useFb = toFb && targets.facebook.ready;
@@ -569,6 +603,7 @@ export default function PublishForm({
               disabled={busy}
               onChange={(e) => {
                 const picked = e.target.files?.[0] ?? null;
+                setPresetNote(null);
                 setFile(picked);
                 setMeta(null);
                 resetSteps();
@@ -582,6 +617,14 @@ export default function PublishForm({
                   }`
                 : "選剪好的成品檔（MP4）。YouTube、TikTok 是從這台電腦直接傳過去；Facebook、Instagram 會先暫存在官網幾分鐘，發完就刪。"}
             </div>
+            {presetNote ? (
+              <div
+                className={styles.hint}
+                style={{ color: presetNote.kind === "error" ? "var(--adm-danger)" : presetNote.kind === "ok" ? "var(--adm-success)" : CIS.textSub }}
+              >
+                {presetNote.text}
+              </div>
+            ) : null}
           </div>
 
           <div className={`${styles.field} ${styles.fieldWide}`}>

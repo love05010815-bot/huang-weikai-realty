@@ -25,6 +25,8 @@ import { getBoundChannel } from "@/lib/youtube";
 import { getMetaPublishStatus } from "@/lib/meta";
 import { getTiktokPublishStatus } from "@/lib/tiktok";
 import type { PublishTarget, PublishTargets } from "@/lib/video-publish-plan";
+import { outputFileName } from "@/lib/video-maker-plan";
+import { getMakerProject } from "@/lib/video-maker-store";
 import PublishForm from "./PublishForm";
 import styles from "@/app/admin/listings/listings-admin.module.css";
 
@@ -94,7 +96,24 @@ async function loadTargets(): Promise<PublishTargets> {
   return { facebook, instagram, tiktok };
 }
 
-export default async function VideoPublishPage() {
+/**
+ * 從「短影音製作」帶成品過來（?vm=<專案編號>&v=<版號>）。網址只從我們自己的資料庫拿，不收外面傳進來的網址。
+ * 找不到就當沒帶，表單照常讓他自己選檔。
+ */
+async function loadPreset(vm: unknown, v: unknown): Promise<{ url: string; fileName: string; title: string } | null> {
+  if (typeof vm !== "string" || typeof v !== "string") return null;
+  try {
+    const project = await getMakerProject(vm);
+    const version = project?.versions.find((x) => String(x.no) === v);
+    if (!project || !version) return null;
+    return { url: version.videoUrl, fileName: outputFileName(project, version, "video", version.videoUrl), title: project.name };
+  } catch (e) {
+    console.error("[video-publish] 讀短影音製作的成品失敗:", e);
+    return null;
+  }
+}
+
+export default async function VideoPublishPage({ searchParams }: { searchParams: Promise<{ vm?: string; v?: string }> }) {
   if (!process.env.AUTH_GOOGLE_ID || !process.env.AUTH_GOOGLE_SECRET) {
     return <AdminGateNotice kind="no_provider" />;
   }
@@ -112,6 +131,8 @@ export default async function VideoPublishPage() {
     console.error("[video-publish] 讀 YouTube 綁定失敗:", e);
   }
   const targets = await targetsPromise;
+  const { vm, v } = await searchParams;
+  const preset = await loadPreset(vm, v);
 
   return (
     <main className={styles.page} style={{ background: CIS.bg, color: CIS.text, fontFamily: CIS.font }}>
@@ -131,7 +152,7 @@ export default async function VideoPublishPage() {
           </Link>
         </div>
 
-        <PublishForm youtubeChannel={channel} targets={targets} />
+        <PublishForm youtubeChannel={channel} targets={targets} preset={preset} />
       </div>
     </main>
   );
