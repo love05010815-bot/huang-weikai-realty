@@ -334,7 +334,7 @@ const SOCIAL_BUTTONS: { key: keyof typeof SOCIAL; label: string }[] = [
   { key: "fb", label: "臉書" },
   { key: "ig", label: "IG" },
   { key: "yt", label: "YouTube" },
-  { key: "threads", label: "脆" },
+  { key: "threads", label: "Threads" },
   { key: "tiktok", label: "抖音" },
 ];
 
@@ -363,7 +363,8 @@ function buttonRows(buttons: Record<string, unknown>[]): Record<string, unknown>
 export function agentCardBubble({ withListings = false }: { withListings?: boolean } = {}) {
   const photo = /^https:\/\//.test(SITE_URL) ? `${SITE_URL}${OWNER.photoUrl}` : "";
 
-  const social = SOCIAL_BUTTONS.filter((b) => /^https:\/\//.test(SOCIAL[b.key] ?? "")).slice(0, 3);
+  // 2026-12-13 他要求名片卡補上 Threads 與抖音：不再只取前三個，有網址的都放（連官網共六顆、三列）
+  const social = SOCIAL_BUTTONS.filter((b) => /^https:\/\//.test(SOCIAL[b.key] ?? ""));
   const linkButtons = [
     { type: "button", style: "secondary", height: "sm", action: { type: "uri", label: "官網", uri: SITE_URL } },
     ...social.map((b) => ({
@@ -408,7 +409,7 @@ export function agentCardBubble({ withListings = false }: { withListings?: boole
           type: "button",
           style: "primary",
           color: GREEN,
-          action: { type: "uri", label: "預約看屋（想看幾間一起約）", uri: matchPageUrl() },
+          action: { type: "uri", label: "預約看屋配對（想看幾間一起約）", uri: matchPageUrl() },
         },
         {
           type: "button",
