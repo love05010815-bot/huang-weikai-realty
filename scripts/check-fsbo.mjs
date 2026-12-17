@@ -5,12 +5,18 @@
  *    （591 禁止程式抓取，拿不到真樣本）。他第一次真的貼過之後，把那份存下來補進來。
  */
 import assert from "node:assert/strict";
+import { parseMany } from "../src/lib/rival-parser.ts";
 import {
+  detailIdOf,
+  detailToFsbo,
   extractPhone,
+  stripPhones,
+  telHref,
   findPing,
   findPriceWan,
   parse591Image,
   parse591Link,
+  pickDetailImage,
   parseFsboHtml,
   parseFsboPaste,
   parseFsboPlain,
@@ -36,6 +42,9 @@ t("物件頁連結認得出編號；列表／篩選／別站不算", () => {
   assert.equal(parse591Link("https://evil.example.com/591.com.tw/19284756.html"), null);
   assert.equal(parse591Link("https://not591.com.tw/19284756.html"), null);
   assert.equal(parse591Link("javascript:void(0)"), null);
+  // 2026-12-17 真實貼上踩到的：社區頁、建案頁的網址結尾也是數字，不是物件
+  assert.equal(parse591Link("https://market.591.com.tw/1000001"), null);
+  assert.equal(parse591Link("https://newhouse.591.com.tw/123456"), null);
 });
 
 const card = (id, title, lines) => `
@@ -146,6 +155,64 @@ t("電話：手機統一成 09xx-xxx-xxx，帶姓名空白橫線全形都撈得�
   assert.equal(extractPhone("04 2622 1234"), "04-2622-1234");
   assert.equal(extractPhone("編號 19284756，開價 1288 萬"), "");
   assert.equal(extractPhone(""), "");
+});
+
+t("轉接號碼的分機要留著；tel 連結用逗號接分機", () => {
+  assert.equal(extractPhone("屋主甲 0900-000-123轉7654321 房聊"), "0900-000-123轉7654321");
+  assert.equal(extractPhone("0900000123 轉 7654321"), "0900-000-123轉7654321");
+  assert.equal(telHref("0900-000-123轉7654321"), "tel:0900000123,7654321");
+  assert.equal(telHref("0912-345-678"), "tel:0912345678");
+  assert.equal(telHref("04-2622-1234"), "tel:0426221234");
+});
+
+t("標題與摘要不留電話（還沒認領的人也看得到這兩欄）", () => {
+  assert.equal(stripPhones("屋主甲 ｜ 0900-000-123轉7654321 ｜ 房聊"), "屋主甲 ｜ 房聊");
+  assert.equal(stripPhones("屋主 0912 345 678"), "屋主");
+  assert.equal(stripPhones("1,288萬 38.5坪 5F/12F"), "1,288萬 38.5坪 5F/12F");
+  const [r] = parseFsboHtml('<a href="/home/house/detail/2/20000021.html">自售三房 0912-345-678</a><p>屋主 王先生 0900-000-123轉7654321</p><p>1,288萬</p>');
+  assert.ok(!/09\d\d/.test(r.title + r.summary), r.title + " / " + r.summary);
+  assert.equal(r.priceWan, 1288);
+});
+
+t("物件頁整頁文字：認得出編號、組得出網址、電話拿帶分機那支、不拿客服市話", () => {
+  const text = [
+    "591房屋交易 客服 02-5572-2000",
+    "梧棲 近市場 公寓三樓 屋主自售",
+    "538 萬",
+    "22.1 萬/坪",
+    "3房2廳1衛 格局",
+    "35年 屋齡",
+    "24.4坪 權狀坪數",
+    "3F/5F 樓層",
+    "屋主甲 （屋主聲明：仲介勿擾）",
+    "0900-000-123轉7654321",
+    "當前房屋（20000031）",
+    "型態：公寓",
+    "屋況特色",
+    "推薦物件 0911-111-111 999萬",
+  ].join("\n");
+  assert.equal(detailIdOf(text), "20000031");
+  assert.equal(detailIdOf("清水三房 屋主自售 1288萬"), null);
+  const row = parseMany(text)[0] ?? null;
+  const d = detailToFsbo("20000031", row, text);
+  assert.equal(d.key, "591:20000031");
+  assert.equal(d.url, "https://sale.591.com.tw/home/house/detail/2/20000031.html");
+  assert.equal(parse591Link(d.url)?.id, "20000031");
+  assert.equal(d.phone, "0900-000-123轉7654321");
+  assert.ok(!/09\d\d/.test(d.title + d.summary));
+  // 照片：從他貼的 html 拿第一張 /house/ 底下的圖，logo 與別站的不拿
+  const html =
+    '<img src="https://www.591.com.tw/images/logo.png"><img src="https://cdn.example.com/house/x.jpg">' +
+    '<img src="data:image/gif;base64,R0" data-src="https://img1.591.com.tw/house/2026/12/17/a_765x517.water3.jpg">' +
+    '<img src="https://img2.591.com.tw/house/2026/12/17/b.jpg">';
+  assert.equal(pickDetailImage(html), "https://img1.591.com.tw/house/2026/12/17/a_765x517.water3.jpg");
+  assert.equal(pickDetailImage('<img src="https://www.591.com.tw/images/logo.png">'), "");
+  assert.equal(pickDetailImage(""), "");
+  // 解析不到任何欄位也不會炸，至少編號、網址、電話在
+  const bare = detailToFsbo("20000032", null, "當前房屋（20000032） 0912345678 客服 02-5572-2000");
+  assert.equal(bare.title, "");
+  assert.equal(bare.phone, "0912-345-678");
+  assert.equal(detailToFsbo("1234567", null, "客服 02-5572-2000").phone, "");
 });
 
 t("分頁：open → 還沒人聯繫、contacting → 有人在聯繫、其餘 → 已結束", () => {

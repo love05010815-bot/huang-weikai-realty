@@ -15,6 +15,7 @@
 import type { Metadata } from "next";
 import { OWNER } from "@/config/owner";
 import { FSBO_OWNER, fsboColleagueId, listFsbo } from "@/lib/fsbo";
+import { stripPhones } from "@/lib/fsbo-text";
 import { resolveIntakeActor, type IntakeActor } from "@/lib/match/intake-key";
 import { taipeiDay } from "@/lib/site-visits";
 import TeamBoard, { type TeamItem } from "./TeamBoard";
@@ -69,11 +70,12 @@ export default async function FsboTeamPage({ searchParams }: { searchParams: Pro
       items.push({
         id: r.id,
         url: r.url,
-        title: r.title,
+        // 電話只待在 ownerPhone（認領的人才拿得到）；標題與摘要一律再遮一次 —— 2026-12-17 貼物件頁時電話混進過摘要
+        title: stripPhones(r.title),
         area: r.area,
         priceWan: r.priceWan,
         ping: r.ping,
-        summary: r.summary,
+        summary: stripPhones(r.summary),
         imageUrl: r.imageUrl,
         bucket,
         status: r.status,

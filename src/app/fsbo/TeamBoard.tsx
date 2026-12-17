@@ -17,7 +17,7 @@ import {
   teamReleaseAction,
   teamResultAction,
 } from "@/lib/actions/fsbo-team";
-import { FSBO_RESULT_OPTIONS, FSBO_STATUS_LABEL, type FsboStatus } from "@/lib/fsbo-text";
+import { FSBO_RESULT_OPTIONS, FSBO_STATUS_LABEL, telHref, type FsboStatus } from "@/lib/fsbo-text";
 import styles from "./fsbo-team.module.css";
 
 export type TeamBucket = "open" | "mine" | "others";
@@ -329,7 +329,7 @@ function MineBox({
     <div className={styles.mine}>
       {it.ownerPhone && !editPhone ? (
         <div className={styles.row}>
-          <a className={styles.phone} href={`tel:${it.ownerPhone.replace(/[^\d+]/g, "")}`}>
+          <a className={styles.phone} href={telHref(it.ownerPhone)}>
             <Icon name="mobile" /> {it.ownerPhone}
           </a>
           <button type="button" className={styles.link} onClick={() => setEditPhone(true)}>

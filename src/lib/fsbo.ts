@@ -20,7 +20,8 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { detectArea } from "@/lib/dev-leads-text";
-import { FSBO_STATUS, cut, extractPhone, parse591Image, type FsboParsed, type FsboStatus } from "@/lib/fsbo-text";
+import { LEAD_AREAS } from "@/config/dev-leads";
+import { FSBO_STATUS, cut, extractPhone, parse591Image, stripPhones, type FsboParsed, type FsboStatus } from "@/lib/fsbo-text";
 
 /**
  * claimed_by 存的是「誰」：本人＝"owner"（後台與本人的同事版連結都算同一個人）、同事＝"c:<match_colleague.id>"。
@@ -175,10 +176,10 @@ export function sanitizeImport(items: unknown): FsboParsed[] {
     out.set(key, {
       key,
       url: url.slice(0, 500),
-      title: cut(String(o.title ?? ""), 120),
+      title: cut(stripPhones(String(o.title ?? "")), 120),
       priceWan: n(o.priceWan),
       ping: n(o.ping),
-      summary: cut(String(o.summary ?? ""), 500),
+      summary: cut(stripPhones(String(o.summary ?? "")), 500),
       image: parse591Image(String(o.image ?? "")),
     });
   }
@@ -339,4 +340,115 @@ export async function setFsboNote(id: string, note: string): Promise<void> {
   await ensureFsboTables();
   const v = cut(note.trim(), 2000);
   await db.$executeRawUnsafe(`UPDATE fsbo_listing SET note = ? WHERE id = ?`, v || null, id);
+}
+
+// ---------------------------------------------------------------- 補物件資訊（2026-12-17 他第一次真的貼之後要的）
+
+export type FsboInfoInput = {
+  title: string;
+  area: string;
+  priceWan: string;
+  ping: string;
+  summary: string;
+  imageUrl: string;
+};
+
+export type FsboInfo = { title: string; area: string; priceWan: number | null; ping: number | null; summary: string; imageUrl: string };
+
+function numOrNull(raw: string, label: string, max: number): { ok: true; value: number | null } | { ok: false; error: string } {
+  const t = String(raw ?? "").replace(/[,，\s萬坪]/g, "");
+  if (!t) return { ok: true, value: null };
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0 || n >= max) return { ok: false, error: `${label}要填數字` };
+  return { ok: true, value: n };
+}
+
+/** 後台手動補的物件資訊：驗過才進資料庫。標題與說明裡的電話會被拿掉（電話有自己的欄位，那兩欄同事沒認領也看得到） */
+export function validateFsboInfo(input: FsboInfoInput): { ok: true; value: FsboInfo } | { ok: false; error: string } {
+  const area = String(input?.area ?? "").trim();
+  if (area && !(LEAD_AREAS as readonly string[]).includes(area)) return { ok: false, error: "不認得的區域" };
+  const price = numOrNull(input?.priceWan, "開價", 1e7);
+  if (!price.ok) return price;
+  const ping = numOrNull(input?.ping, "坪數", 1e5);
+  if (!ping.ok) return ping;
+  const rawImage = String(input?.imageUrl ?? "").trim();
+  const imageUrl = rawImage ? parse591Image(rawImage) : "";
+  if (rawImage && !imageUrl) return { ok: false, error: "照片網址要是 591 的圖片網址（在 591 的照片上按右鍵 →「複製圖片位址」）" };
+  return {
+    ok: true,
+    value: {
+      title: cut(stripPhones(String(input?.title ?? "")), 120),
+      area,
+      priceWan: price.value,
+      ping: ping.value,
+      summary: cut(stripPhones(String(input?.summary ?? "").replace(/\s*\n+\s*/g, " ｜ ")), 500),
+      imageUrl,
+    },
+  };
+}
+
+export async function updateFsboInfo(id: string, info: FsboInfo): Promise<void> {
+  await ensureFsboTables();
+  await db.$executeRawUnsafe(
+    `UPDATE fsbo_listing SET title = ?, area = ?, price_wan = ?, ping = ?, summary = ?, image_url = ? WHERE id = ?`,
+    info.title,
+    info.area,
+    info.priceWan,
+    info.ping,
+    info.summary,
+    info.imageUrl || null,
+    id,
+  );
+}
+
+/**
+ * 他貼的是「單一物件頁」整頁（不是列表）：有就把讀到的欄位補上去、沒有就新增一筆。
+ * 🔴 只補「這次有讀到」的欄位 —— 讀不到的不會把原本手動填好的洗成空白；狀態／認領人／備註一樣不動；
+ *    電話只在原本沒有的時候才填（認領的人可能已經改成屋主的直撥號碼）。
+ */
+export async function upsertFsboDetail(item: FsboParsed, phone: string, day: string): Promise<"added" | "updated"> {
+  await ensureFsboTables();
+  const area = detectArea(`${item.title} ${item.summary}`) ?? "";
+  const n = await db.$executeRawUnsafe(
+    `INSERT IGNORE INTO fsbo_listing (id, source_key, url, title, area, price_wan, ping, summary, image_url, owner_phone, status, first_seen_day, last_seen_day)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+    randomUUID(),
+    item.key,
+    item.url,
+    item.title,
+    area,
+    item.priceWan,
+    item.ping,
+    item.summary,
+    item.image || null,
+    phone || null,
+    day,
+    day,
+  );
+  if (Number(n) > 0) return "added";
+  await db.$executeRawUnsafe(
+    `UPDATE fsbo_listing
+        SET last_seen_day = ?,
+            title = CASE WHEN ? <> '' THEN ? ELSE title END,
+            summary = CASE WHEN ? <> '' THEN ? ELSE summary END,
+            area = CASE WHEN ? <> '' THEN ? ELSE area END,
+            price_wan = COALESCE(?, price_wan),
+            ping = COALESCE(?, ping),
+            image_url = COALESCE(?, image_url),
+            owner_phone = COALESCE(owner_phone, ?)
+      WHERE source_key = ?`,
+    day,
+    item.title,
+    item.title,
+    item.summary,
+    item.summary,
+    area,
+    area,
+    item.priceWan,
+    item.ping,
+    item.image || null,
+    phone || null,
+    item.key,
+  );
+  return "updated";
 }

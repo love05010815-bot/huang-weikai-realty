@@ -51,6 +51,7 @@ export default async function FsboAdminPage() {
       priceWan: r.priceWan,
       ping: r.ping,
       summary: r.summary,
+      imageUrl: r.imageUrl,
       ownerPhone: r.ownerPhone,
       note: r.note ?? "",
       status: r.status,

@@ -59,6 +59,10 @@ export function cut(s: string, n: number): string {
 // ---------------------------------------------------------------- 連結 → 物件編號
 
 const BASE = "https://sale.591.com.tw";
+const SALE_HOSTS = new Set(["sale.591.com.tw", "m.591.com.tw", "www.591.com.tw", "591.com.tw"]);
+
+/** 物件編號 → 物件頁網址（貼物件頁文字時沒有連結可拿，自己組） */
+export const fsboUrlOf = (id: string): string => `${BASE}/home/house/detail/2/${id}.html`;
 
 /**
  * 是不是 591 的「單一物件頁」連結；是就回編號與乾淨網址。
@@ -74,7 +78,9 @@ export function parse591Link(href: string): { id: string; url: string } | null {
   }
   if (!/^https?:$/.test(u.protocol)) return null;
   const host = u.hostname.toLowerCase();
-  if (host !== "591.com.tw" && !host.endsWith(".591.com.tw")) return null;
+  // 只收「出售物件」的站。market.（社區頁）、newhouse.（建案）的網址結尾也是一串數字，
+  // 2026-12-17 他第一次真的貼，三個社區頁被當成物件收進來 —— 所以改成白名單。
+  if (!SALE_HOSTS.has(host)) return null;
   const last = u.pathname.split("/").filter(Boolean).pop() ?? "";
   const m = last.match(/^(?:[a-z]+-)*?(\d{6,10})(?:\.html?)?$/i);
   if (!m) return null;
@@ -126,10 +132,11 @@ export function findPing(text: string): number | null {
  */
 export function extractPhone(text: string): string {
   const t = (text ?? "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-  const mobile = t.match(/(?<!\d)09\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)/);
+  // 591 給屋主的是轉接號碼「0900-000-123轉7654321」，分機少了打不通，要一起留
+  const mobile = t.match(/(?<!\d)(09\d{2}[\s-]?\d{3}[\s-]?\d{3})(?!\d)(?:\s*轉\s*(\d{3,10}))?/);
   if (mobile) {
-    const d = mobile[0].replace(/\D/g, "");
-    return `${d.slice(0, 4)}-${d.slice(4, 7)}-${d.slice(7)}`;
+    const d = mobile[1].replace(/\D/g, "");
+    return `${d.slice(0, 4)}-${d.slice(4, 7)}-${d.slice(7)}${mobile[2] ? `轉${mobile[2]}` : ""}`;
   }
   const land = t.match(/(?<!\d)\(?0\d{1,2}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}(?!\d)/);
   if (land) {
@@ -137,6 +144,86 @@ export function extractPhone(text: string): string {
     if (d.replace(/\D/g, "").length >= 9) return d;
   }
   return "";
+}
+
+/** 電話 → tel: 連結。分機用逗號（撥號後停兩秒再按分機） */
+export function telHref(phone: string): string {
+  const [main, ext] = phone.split("轉");
+  const d = (main ?? "").replace(/[^\d+]/g, "");
+  const e = (ext ?? "").replace(/\D/g, "");
+  return `tel:${d}${e ? `,${e}` : ""}`;
+}
+
+const PHONE_ANY = /(?<!\d)(?:09\d{2}[\s-]?\d{3}[\s-]?\d{3}|\(?0\d{1,2}\)?[\s-]?\d{3,4}[\s-]?\d{3,4})(?!\d)(?:\s*轉\s*\d{3,10})?/g;
+
+/**
+ * 把文字裡的電話拿掉。物件的標題與摘要是**還沒認領的人也看得到**的（同事版卡片），
+ * 電話只能待在 owner_phone 那一欄 —— 不然「先按我來打才看得到電話」就破功了。
+ */
+export function stripPhones(text: string): string {
+  return (text ?? "")
+    .replace(/[\uFF10-\uFF19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(PHONE_ANY, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/(?:\s*｜\s*){2,}/g, " ｜ ")
+    .replace(/^\s*｜\s*|\s*｜\s*$/g, "")
+    .trim();
+}
+
+// ---------------------------------------------------------------- 物件頁整頁文字 → 一筆
+
+/** 物件頁（不是列表）整頁複製的純文字裡有這一行；括號裡就是物件編號 */
+const DETAIL_MARK = /當前房屋[（(] *S?([0-9]{5,10}) *[)）]/;
+
+/** 貼進來的是不是 591「單一物件頁」；是就回物件編號 */
+export function detailIdOf(text: string): string | null {
+  return (text ?? "").match(DETAIL_MARK)?.[1] ?? null;
+}
+
+/** lib/rival-parser.ts 的 RivalRow 裡這裡用得到的欄位（不直接 import：check 腳本用 node 跑，不認沒副檔名的相對路徑） */
+export type DetailRowLike = {
+  title: string;
+  community: string;
+  price: number | null;
+  area: number | null;
+  floor: number | null;
+  totalFloor: number | null;
+  layout: string;
+  ageText: string;
+  buildingType: string;
+};
+
+export type FsboDetail = FsboParsed & { phone: string };
+
+/**
+ * 物件頁解析結果 → 這裡的一筆。電話從整頁文字撈（優先拿帶「轉」分機的那支＝591 給屋主的轉接號碼；
+ * 沒有才拿第一支手機；**不拿市話** —— 頁尾有 591 客服電話）。
+ */
+export function detailToFsbo(id: string, row: DetailRowLike | null, fullText: string): FsboDetail {
+  const parts = row
+    ? [
+        row.community,
+        row.buildingType,
+        row.layout,
+        row.area !== null ? `${row.area}坪` : "",
+        row.floor !== null && row.totalFloor !== null ? `${row.floor}F/${row.totalFloor}F` : "",
+        row.ageText ? `屋齡 ${row.ageText}` : "",
+      ].filter(Boolean)
+    : [];
+  const t = (fullText ?? "").replace(/[\uFF10-\uFF19]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const relay = t.match(/(?<!\d)09\d{2}[\s-]?\d{3}[\s-]?\d{3}\s*轉\s*\d{3,10}/);
+  const anyMobile = t.match(/(?<!\d)09\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)/);
+  const phone = relay ? extractPhone(relay[0]) : anyMobile ? extractPhone(anyMobile[0]) : "";
+  return {
+    key: `591:${id}`,
+    url: fsboUrlOf(id),
+    title: cut(stripPhones(row?.title || row?.community || ""), 120),
+    priceWan: row?.price ?? null,
+    ping: row?.area ?? null,
+    summary: cut(stripPhones(parts.join(" ｜ ")), 500),
+    image: "",
+    phone,
+  };
 }
 
 // ---------------------------------------------------------------- 貼上的內容 → 一筆一筆
@@ -195,10 +282,10 @@ function finish(d: Draft): FsboParsed {
   const lines = tidyLines(d.body.join("\n"));
   // 去掉連續重複的行（圖片 alt 與標題常是同一句）
   const uniq = lines.filter((l, i) => l !== lines[i - 1]);
-  const summary = cut(uniq.join(" ｜ "), 500);
+  const summary = cut(stripPhones(uniq.join(" ｜ ")), 500);
   // 標題：這一筆裡最長那個連結的第一行；沒有就拿摘要第一行
   const anchorLines = d.anchorTexts.map((a) => tidyLines(a)[0] ?? "").filter((l) => l.length >= 2);
-  const title = cut(anchorLines.sort((a, b) => b.length - a.length)[0] ?? uniq[0] ?? "", 120);
+  const title = cut(stripPhones(anchorLines.sort((a, b) => b.length - a.length)[0] ?? uniq[0] ?? ""), 120);
   return {
     key: `591:${d.id}`,
     url: d.url,
@@ -208,6 +295,19 @@ function finish(d: Draft): FsboParsed {
     summary,
     image: d.image,
   };
+}
+
+/**
+ * 物件頁整頁複製的 html 裡挑一張照片：591 圖床上、路徑帶 house 的第一張（物件照片都在 /house/ 底下）；
+ * 沒有帶 house 的就不拿 —— 頁面上還有 logo、廣告、推薦物件的圖，拿錯比沒有糟。
+ */
+export function pickDetailImage(html: string): string {
+  for (const m of (html ?? "").matchAll(/<img\b([^>]*)>/gi)) {
+    const marker = imgMarker(m[1]);
+    const url = marker.trim().slice(1, -1);
+    if (url && /\/house\//i.test(url)) return url;
+  }
+  return "";
 }
 
 /** 剪貼簿的 text/html → 物件清單。同一個編號出現很多次（圖片連結、標題連結）併成一筆。 */

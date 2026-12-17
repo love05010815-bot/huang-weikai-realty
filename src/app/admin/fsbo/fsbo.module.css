@@ -159,3 +159,15 @@
 .linkList li .input { flex: 1 1 100%; font-size: 13px; }
 .linkName { flex: 1 1 140px; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
 .linkEmpty { color: var(--adm-text-mute); font-size: 13px; line-height: 1.7; }
+
+/* ---- 編輯物件資訊 ---- */
+.editor {
+  display: grid; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 10px; min-width: 0;
+  background: rgba(var(--adm-ink-rgb), 0.04); border: 1px solid var(--adm-card-border);
+}
+.field { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--adm-text-sub); }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.editor .note { flex: none; width: 100%; }
+@media (max-width: 599px) {
+  .three { grid-template-columns: 1fr 1fr; }
+}

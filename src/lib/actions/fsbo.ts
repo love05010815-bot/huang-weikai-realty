@@ -21,8 +21,12 @@ import {
   setFsboNote,
   setFsboPhone,
   setFsboResult,
+  updateFsboInfo,
+  upsertFsboDetail,
+  validateFsboInfo,
+  type FsboInfoInput,
 } from "@/lib/fsbo";
-import { FSBO_STATUS, type FsboStatus } from "@/lib/fsbo-text";
+import { FSBO_STATUS, extractPhone, type FsboStatus } from "@/lib/fsbo-text";
 import { taipeiDay } from "@/lib/site-visits";
 
 type Result = { ok: boolean; error?: string };
@@ -51,6 +55,37 @@ export async function importFsboAction(items: unknown): Promise<Result & { added
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }
+}
+
+/** 貼的是單一物件頁：新增或補上那一筆的資訊；電話是他自己複製的頁面上的，一起存 */
+export async function importFsboDetailAction(item: unknown, phone: unknown): Promise<Result & { mode?: "added" | "updated"; phoneSaved?: boolean }> {
+  if (!(await isCurrentUserAdmin())) return DENIED;
+  const [clean] = sanitizeImport([item]);
+  if (!clean) return { ok: false, error: "沒讀到物件編號，請確認複製的是 591 的物件頁" };
+  const tel = extractPhone(String(phone ?? "").slice(0, 80));
+  try {
+    const mode = await upsertFsboDetail(clean, tel, taipeiDay());
+    revalidatePath("/admin/fsbo");
+    revalidatePath("/fsbo");
+    return { ok: true, mode, phoneSaved: Boolean(tel) };
+  } catch (e) {
+    return { ok: false, error: describeError(e) };
+  }
+}
+
+export async function updateFsboInfoAction(id: string, input: FsboInfoInput): Promise<Result> {
+  if (!(await isCurrentUserAdmin())) return DENIED;
+  if (!okId(id)) return { ok: false, error: "缺少物件 id" };
+  const checked = validateFsboInfo(input);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  try {
+    await updateFsboInfo(id, checked.value);
+  } catch (e) {
+    return { ok: false, error: describeError(e) };
+  }
+  revalidatePath("/admin/fsbo");
+  revalidatePath("/fsbo");
+  return { ok: true };
 }
 
 export async function claimFsboAction(id: string): Promise<Result> {

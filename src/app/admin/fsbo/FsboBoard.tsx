@@ -12,16 +12,24 @@ import {
   claimFsboAction,
   dismissFsboAction,
   importFsboAction,
+  importFsboDetailAction,
+  updateFsboInfoAction,
   releaseFsboAction,
   setFsboNoteAction,
   setFsboPhoneAction,
   setFsboResultAction,
 } from "@/lib/actions/fsbo";
+import { LEAD_AREAS } from "@/config/dev-leads";
+import { parseMany } from "@/lib/rival-parser";
 import {
   FSBO_RESULT_OPTIONS,
   FSBO_STATUS_LABEL,
+  detailIdOf,
+  detailToFsbo,
   parseFsboPaste,
+  pickDetailImage,
   tabOf,
+  telHref,
   type FsboStatus,
   type FsboTab,
 } from "@/lib/fsbo-text";
@@ -35,6 +43,7 @@ export type BoardItem = {
   priceWan: number | null;
   ping: number | null;
   summary: string;
+  imageUrl: string;
   ownerPhone: string | null;
   note: string;
   status: FsboStatus;
@@ -72,6 +81,7 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
   const [pasteMsg, setPasteMsg] = useState<Msg | null>(null);
   const [rowMsg, setRowMsg] = useState<Record<string, Msg>>({});
   const [phoneOpen, setPhoneOpen] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const [listUrl, setListUrl] = useState("");
@@ -135,12 +145,43 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
     e.preventDefault();
     const html = e.clipboardData.getData("text/html");
     const text = e.clipboardData.getData("text/plain");
+
+    // 貼的是「單一物件頁」：那一頁的文字裡有物件編號，整頁就是這一筆（頁面上其他連結是推薦物件，不收）
+    const detailId = detailIdOf(text);
+    if (detailId) {
+      const d = detailToFsbo(detailId, parseMany(text)[0] ?? null, text);
+      d.image = pickDetailImage(html);
+      setPasteMsg({ tone: "ok", text: "讀到一筆物件頁，寫入中…" });
+      setBusy("paste");
+      startTransition(async () => {
+        try {
+          const r = await importFsboDetailAction(d, d.phone);
+          if (!r.ok) setPasteMsg({ tone: "bad", text: r.error ?? "寫入失敗" });
+          else {
+            const missing = [!d.title && "標題", d.priceWan === null && "開價", !d.image && "照片", !r.phoneSaved && "電話"].filter(Boolean);
+            setPasteMsg({
+              tone: "ok",
+              text:
+                `${r.mode === "added" ? "新增了" : "更新了"}這一筆${d.title ? `「${d.title}」` : `（編號 ${detailId}）`}` +
+                `${d.priceWan !== null ? `，開價 ${d.priceWan} 萬` : ""}。` +
+                (missing.length ? `沒讀到：${missing.join("、")}——在那一筆按「編輯」可以自己補。` : "標題、開價、照片、電話都帶進來了。"),
+            });
+          }
+        } catch (err) {
+          setPasteMsg({ tone: "bad", text: err instanceof Error ? err.message : "連線失敗，請再貼一次" });
+        } finally {
+          setBusy(null);
+        }
+      });
+      return;
+    }
+
     const parsed = parseFsboPaste(html, text);
     if (parsed.length === 0) {
       setPasteMsg({
         tone: "bad",
         text: html
-          ? "貼上的內容裡沒有 591 物件連結。請確認複製的是 591「出售」列表頁（不是單一物件頁），在電腦上按 Ctrl+A、Ctrl+C 再貼一次。"
+          ? "貼上的內容裡沒有讀到 591 的出售物件。請在 591 的列表頁或單一物件頁按 Ctrl+A、Ctrl+C 再貼一次。"
           : "這次貼上的只有純文字、沒有連結（手機複製通常會這樣）。請用電腦的 Chrome 開 591 列表，Ctrl+A、Ctrl+C 再貼；或是一行貼一條物件網址。",
       });
       return;
@@ -186,7 +227,7 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
   return (
     <div className={styles.wrap}>
       <section className={styles.card}>
-        <h2 className={styles.h2}>① 開 591 列表 → ② 整頁複製 → ③ 貼在這裡</h2>
+        <h2 className={styles.h2}>① 開 591 → ② 整頁複製 → ③ 貼在這裡</h2>
         <div className={styles.linkRow}>
           {listUrl && !editLink ? (
             <>
@@ -218,7 +259,7 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
           onChange={() => undefined}
           onPaste={onPaste}
           disabled={busy === "paste"}
-          placeholder={"在 591 列表頁按 Ctrl+A（全選）、Ctrl+C（複製），\n然後點這一格按 Ctrl+V。有好幾頁就一頁貼一次。"}
+          placeholder={"在 591 的列表頁、或某一間的物件頁，按 Ctrl+A（全選）、Ctrl+C（複製），\n然後點這一格按 Ctrl+V。物件頁會把標題、開價、照片、電話一起帶進來。"}
           rows={4}
         />
         {pasteMsg && <p className={pasteMsg.tone === "ok" ? styles.ok : styles.bad}>{pasteMsg.text}</p>}
@@ -282,7 +323,7 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
                   </span>
                 </div>
 
-                <h3 className={styles.title}>{it.title || "（沒讀到標題，點開 591 看）"}</h3>
+                <h3 className={styles.title}>{it.title || "（沒讀到標題——按「編輯」補上）"}</h3>
                 <p className={styles.facts}>
                   {it.priceWan !== null && <b>{fmtNum(it.priceWan)} 萬</b>}
                   {it.ping !== null && <span>{fmtNum(it.ping)} 坪</span>}
@@ -359,7 +400,40 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
                       </button>
                     </>
                   )}
+                  <button
+                    type="button"
+                    className={styles.btnGhost}
+                    aria-expanded={editing === it.id}
+                    onClick={() => setEditing((cur) => (cur === it.id ? null : it.id))}
+                  >
+                    <Icon name="edit" /> 編輯
+                  </button>
                 </div>
+
+                {editing === it.id && (
+                  <InfoEditor
+                    item={it}
+                    busy={isBusy}
+                    onCancel={() => setEditing(null)}
+                    onSave={(input) => {
+                      setBusy(it.id);
+                      say(it.id, null);
+                      startTransition(async () => {
+                        try {
+                          const r = await updateFsboInfoAction(it.id, input);
+                          if (r.ok) {
+                            setEditing(null);
+                            say(it.id, { tone: "ok", text: "物件資訊存好了，同事那一頁也會看到" });
+                          } else say(it.id, { tone: "bad", text: r.error ?? "沒有存成功，請再試一次" });
+                        } catch (e) {
+                          say(it.id, { tone: "bad", text: e instanceof Error ? e.message : "連線失敗，請再試一次" });
+                        } finally {
+                          setBusy(null);
+                        }
+                      });
+                    }}
+                  />
+                )}
 
                 {showPhone && (
                   <PhoneBox
@@ -394,7 +468,7 @@ function PhoneBox({ item, busy, onSave }: { item: BoardItem; busy: boolean; onSa
   if (item.ownerPhone && !editing) {
     return (
       <div className={styles.phoneBox}>
-        <a className={styles.phone} href={`tel:${item.ownerPhone.replace(/[^\d+]/g, "")}`}>
+        <a className={styles.phone} href={telHref(item.ownerPhone)}>
           <Icon name="mobile" /> {item.ownerPhone}
         </a>
         <button type="button" className={styles.btnGhost} onClick={() => setEditing(true)}>
@@ -436,6 +510,79 @@ function NoteBox({ initial, busy, onSave }: { initial: string; busy: boolean; on
           存備註
         </button>
       )}
+    </div>
+  );
+}
+
+type InfoInput = { title: string; area: string; priceWan: string; ping: string; summary: string; imageUrl: string };
+
+/** 補／改物件資訊：解析沒讀到的欄位他自己填。存的時候伺服器會再驗一次（區域、數字、照片網址要是 591 的） */
+function InfoEditor({
+  item,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  item: BoardItem;
+  busy: boolean;
+  onSave: (input: InfoInput) => void;
+  onCancel: () => void;
+}) {
+  const [v, setV] = useState<InfoInput>({
+    title: item.title,
+    area: item.area,
+    priceWan: item.priceWan === null ? "" : String(item.priceWan),
+    ping: item.ping === null ? "" : String(item.ping),
+    summary: item.summary,
+    imageUrl: item.imageUrl,
+  });
+  const set = (k: keyof InfoInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setV((cur) => ({ ...cur, [k]: e.target.value }));
+  // 舊資料的區域如果不在清單裡（不該發生），也要選得到，不然一存就被洗掉
+  const areas = (LEAD_AREAS as readonly string[]).includes(v.area) || !v.area ? LEAD_AREAS : [v.area, ...LEAD_AREAS];
+  return (
+    <div className={styles.editor}>
+      <label className={styles.field}>
+        <span>標題（社區名＋特色，同事卡片上最大的那行字）</span>
+        <input className={styles.input} value={v.title} onChange={set("title")} placeholder="例：○○社區 三房平車 屋主自售" maxLength={120} />
+      </label>
+      <div className={styles.three}>
+        <label className={styles.field}>
+          <span>區域</span>
+          <select className={styles.input} value={v.area} onChange={set("area")}>
+            <option value="">未分區</option>
+            {areas.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field}>
+          <span>開價（萬）</span>
+          <input className={styles.input} value={v.priceWan} onChange={set("priceWan")} inputMode="decimal" placeholder="538" />
+        </label>
+        <label className={styles.field}>
+          <span>坪數</span>
+          <input className={styles.input} value={v.ping} onChange={set("ping")} inputMode="decimal" placeholder="24.4" />
+        </label>
+      </div>
+      <label className={styles.field}>
+        <span>說明（格局、樓層、屋齡、地址…同事沒認領也看得到，電話不要寫在這裡）</span>
+        <textarea className={styles.note} value={v.summary} onChange={set("summary")} rows={3} maxLength={500} />
+      </label>
+      <label className={styles.field}>
+        <span>照片網址（在 591 的照片上按右鍵 →「複製圖片位址」貼進來；留空就沒有照片）</span>
+        <input className={styles.input} value={v.imageUrl} onChange={set("imageUrl")} inputMode="url" placeholder="https://img1.591.com.tw/…" />
+      </label>
+      <div className={styles.actions}>
+        <button type="button" className={styles.btnMain} disabled={busy} onClick={() => onSave(v)}>
+          {busy ? "儲存中…" : "儲存"}
+        </button>
+        <button type="button" className={styles.btnGhost} disabled={busy} onClick={onCancel}>
+          取消
+        </button>
+      </div>
     </div>
   );
 }
