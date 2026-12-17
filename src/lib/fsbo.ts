@@ -1,0 +1,285 @@
+/**
+ * 🏠 屋主自售開發（/admin/fsbo）—— 資料層
+ *
+ * 一張表 `fsbo_listing`，一筆＝591 上一個屋主自售的物件。raw SQL、CREATE TABLE IF NOT EXISTS、
+ * 不進 prisma/schema.prisma（跟 dev_lead 同一套）。
+ *
+ * ## 資料怎麼進來
+ * 只有「人把 591 列表整頁複製、貼進後台」這一條路（lib/fsbo-text.ts 解析）。
+ * 🔴 這個檔與任何排程都**不准**拿網址去抓 591（條款禁止、每筆求償 3,000 元）。
+ *
+ * ## 認領（「我聯繫了」）是一條 SQL 搶的
+ * `UPDATE … WHERE id = ? AND status = 'open'`，看影響幾列：1＝搶到、0＝別人先了。
+ * 之後開放給同事時，兩個人同時按也只會有一個人成功，不用另外加鎖。
+ *
+ * ## 不做硬刪除
+ * 不要的物件改狀態（已下架／其實是仲介），留著才擋得住「明天貼上又被當成新的」。
+ *
+ * ⚠️ 連線池只有 3 條（見 lib/db.ts），查詢一律循序。
+ */
+import { randomUUID } from "node:crypto";
+import { db } from "@/lib/db";
+import { detectArea } from "@/lib/dev-leads-text";
+import { FSBO_STATUS, cut, extractPhone, type FsboParsed, type FsboStatus } from "@/lib/fsbo-text";
+
+export type FsboRecord = {
+  id: string;
+  sourceKey: string;
+  url: string;
+  title: string;
+  /** 海線八區／其他；認不出來是空字串 */
+  area: string;
+  priceWan: number | null;
+  ping: number | null;
+  summary: string;
+  ownerPhone: string | null;
+  note: string | null;
+  status: FsboStatus;
+  claimedBy: string | null;
+  claimedName: string | null;
+  claimedAt: Date | null;
+  /** YYYY-MM-DD（台北），第一次被貼進來那天 */
+  firstSeenDay: string;
+  /** YYYY-MM-DD（台北），最近一次出現在貼上的列表裡 */
+  lastSeenDay: string;
+};
+
+/** 一次貼上最多收幾筆 —— 591 一頁 30 筆，貼好幾頁也夠；再多就是貼錯東西了 */
+export const FSBO_IMPORT_MAX = 300;
+
+let ensured = false;
+
+export async function ensureFsboTables(): Promise<void> {
+  if (ensured) return;
+  await db.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS fsbo_listing (
+      id             VARCHAR(36)  NOT NULL,
+      source_key     VARCHAR(40)  NOT NULL,
+      url            VARCHAR(500) NOT NULL,
+      title          VARCHAR(255) NOT NULL DEFAULT '',
+      area           VARCHAR(20)  NOT NULL DEFAULT '',
+      price_wan      DOUBLE       NULL,
+      ping           DOUBLE       NULL,
+      summary        TEXT         NULL,
+      owner_phone    VARCHAR(40)  NULL,
+      note           TEXT         NULL,
+      status         VARCHAR(16)  NOT NULL DEFAULT 'open',
+      claimed_by     VARCHAR(160) NULL,
+      claimed_name   VARCHAR(80)  NULL,
+      claimed_at     DATETIME(3)  NULL,
+      first_seen_day CHAR(10)     NOT NULL,
+      last_seen_day  CHAR(10)     NOT NULL,
+      created_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      updated_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_fsbo_source_key (source_key),
+      KEY idx_fsbo_status (status, first_seen_day)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  ensured = true;
+}
+
+type Row = {
+  id: string;
+  source_key: string;
+  url: string;
+  title: string | null;
+  area: string | null;
+  price_wan: number | null;
+  ping: number | null;
+  summary: string | null;
+  owner_phone: string | null;
+  note: string | null;
+  status: string | null;
+  claimed_by: string | null;
+  claimed_name: string | null;
+  claimed_at: Date | null;
+  first_seen_day: string;
+  last_seen_day: string;
+};
+
+function toStatus(raw: string | null): FsboStatus {
+  return (FSBO_STATUS as readonly string[]).includes(raw ?? "") ? (raw as FsboStatus) : "open";
+}
+
+const num = (v: unknown): number | null => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+
+function toRecord(r: Row): FsboRecord {
+  return {
+    id: r.id,
+    sourceKey: r.source_key,
+    url: r.url,
+    title: r.title ?? "",
+    area: r.area ?? "",
+    priceWan: num(r.price_wan),
+    ping: num(r.ping),
+    summary: r.summary ?? "",
+    ownerPhone: r.owner_phone?.trim() ? r.owner_phone.trim() : null,
+    note: r.note?.trim() ? r.note : null,
+    status: toStatus(r.status),
+    claimedBy: r.claimed_by,
+    claimedName: r.claimed_name,
+    claimedAt: r.claimed_at,
+    firstSeenDay: r.first_seen_day,
+    lastSeenDay: r.last_seen_day,
+  };
+}
+
+export async function listFsbo(): Promise<FsboRecord[]> {
+  await ensureFsboTables();
+  const rows = await db.$queryRawUnsafe<Row[]>(
+    `SELECT id, source_key, url, title, area, price_wan, ping, summary, owner_phone, note, status,
+            claimed_by, claimed_name, claimed_at, first_seen_day, last_seen_day
+       FROM fsbo_listing
+      ORDER BY first_seen_day DESC, created_at DESC`,
+  );
+  return rows.map(toRecord);
+}
+
+/** 貼上的清單在進資料庫前再驗一次 —— server action 可以被直接 POST，不能信客戶端解析的結果 */
+export function sanitizeImport(items: unknown): FsboParsed[] {
+  if (!Array.isArray(items)) return [];
+  const out = new Map<string, FsboParsed>();
+  for (const it of items.slice(0, FSBO_IMPORT_MAX)) {
+    const o = (it ?? {}) as Record<string, unknown>;
+    const key = String(o.key ?? "");
+    const url = String(o.url ?? "");
+    const m = key.match(/^591:(\d{6,10})$/);
+    if (!m) continue;
+    let host = "";
+    try {
+      host = new URL(url).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!/^https:\/\//.test(url) || !(host === "591.com.tw" || host.endsWith(".591.com.tw")) || !url.includes(m[1])) continue;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1e7 ? v : null);
+    out.set(key, {
+      key,
+      url: url.slice(0, 500),
+      title: cut(String(o.title ?? ""), 120),
+      priceWan: n(o.priceWan),
+      ping: n(o.ping),
+      summary: cut(String(o.summary ?? ""), 500),
+    });
+  }
+  return [...out.values()];
+}
+
+export type ImportResult = { added: number; seen: number };
+
+/**
+ * 貼上的清單寫進資料庫：沒看過的新增（status=open），看過的只更新 last_seen_day 與開價。
+ * 🔴 看過的那幾筆**不動 status／電話／備註／認領人** —— 已經有人在聯繫的物件，不會因為又貼一次就跳回「還沒人聯繫」。
+ */
+export async function importFsbo(items: FsboParsed[], day: string): Promise<ImportResult> {
+  await ensureFsboTables();
+  if (items.length === 0) return { added: 0, seen: 0 };
+
+  const keys = items.map((i) => i.key);
+  const existing = await db.$queryRawUnsafe<{ source_key: string }[]>(
+    `SELECT source_key FROM fsbo_listing WHERE source_key IN (${keys.map(() => "?").join(",")})`,
+    ...keys,
+  );
+  const known = new Set(existing.map((r) => r.source_key));
+
+  let added = 0;
+  let seen = 0;
+  for (const it of items) {
+    if (known.has(it.key)) {
+      await db.$executeRawUnsafe(
+        `UPDATE fsbo_listing SET last_seen_day = ?, price_wan = COALESCE(?, price_wan) WHERE source_key = ?`,
+        day,
+        it.priceWan,
+        it.key,
+      );
+      seen += 1;
+      continue;
+    }
+    const area = detectArea(`${it.title} ${it.summary}`) ?? "";
+    // 兩個人同時貼同一頁：UNIQUE 擋住第二筆，INSERT IGNORE 讓它安靜地變成「看過」
+    const n = await db.$executeRawUnsafe(
+      `INSERT IGNORE INTO fsbo_listing (id, source_key, url, title, area, price_wan, ping, summary, status, first_seen_day, last_seen_day)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+      randomUUID(),
+      it.key,
+      it.url,
+      it.title,
+      area,
+      it.priceWan,
+      it.ping,
+      it.summary,
+      day,
+      day,
+    );
+    if (Number(n) > 0) added += 1;
+    else seen += 1;
+  }
+  return { added, seen };
+}
+
+/** 「我聯繫了」：只有還是 open 的才搶得到。回 false＝已經有人在聯繫（或物件不存在） */
+export async function claimFsbo(id: string, email: string, name: string): Promise<boolean> {
+  await ensureFsboTables();
+  const n = await db.$executeRawUnsafe(
+    `UPDATE fsbo_listing SET status = 'contacting', claimed_by = ?, claimed_name = ?, claimed_at = CURRENT_TIMESTAMP(3)
+      WHERE id = ? AND status = 'open'`,
+    email,
+    cut(name, 80),
+    id,
+  );
+  return Number(n) > 0;
+}
+
+/** 「放回未聯繫」：清掉認領人，回到 open。電話與備註留著（下一個人用得到） */
+export async function releaseFsbo(id: string): Promise<void> {
+  await ensureFsboTables();
+  await db.$executeRawUnsafe(
+    `UPDATE fsbo_listing SET status = 'open', claimed_by = NULL, claimed_name = NULL, claimed_at = NULL WHERE id = ?`,
+    id,
+  );
+}
+
+/** 改結果（聯繫中／已簽委託／婉拒／其實是仲介／已下架）。只對「已經有人認領」的物件有效 */
+export async function setFsboResult(id: string, status: FsboStatus): Promise<boolean> {
+  await ensureFsboTables();
+  if (status === "open") return false;
+  const n = await db.$executeRawUnsafe(`UPDATE fsbo_listing SET status = ? WHERE id = ? AND status <> 'open'`, status, id);
+  return Number(n) > 0;
+}
+
+/**
+ * 還沒人聯繫的物件直接標「其實是仲介／已下架」—— 不用先認領再改。
+ * 記下是誰標的，之後開放同事時查得到。
+ */
+export async function dismissFsbo(id: string, status: "agent" | "gone", email: string, name: string): Promise<boolean> {
+  await ensureFsboTables();
+  const n = await db.$executeRawUnsafe(
+    `UPDATE fsbo_listing SET status = ?, claimed_by = ?, claimed_name = ?, claimed_at = CURRENT_TIMESTAMP(3)
+      WHERE id = ? AND status = 'open'`,
+    status,
+    email,
+    cut(name, 80),
+    id,
+  );
+  return Number(n) > 0;
+}
+
+/** 存電話：貼什麼進來都先撈出號碼；撈不到回 null（不存垃圾）。傳空字串＝清掉 */
+export async function setFsboPhone(id: string, raw: string): Promise<string | null> {
+  await ensureFsboTables();
+  if (!raw.trim()) {
+    await db.$executeRawUnsafe(`UPDATE fsbo_listing SET owner_phone = NULL WHERE id = ?`, id);
+    return "";
+  }
+  const phone = extractPhone(raw);
+  if (!phone) return null;
+  await db.$executeRawUnsafe(`UPDATE fsbo_listing SET owner_phone = ? WHERE id = ?`, phone, id);
+  return phone;
+}
+
+export async function setFsboNote(id: string, note: string): Promise<void> {
+  await ensureFsboTables();
+  const v = cut(note.trim(), 2000);
+  await db.$executeRawUnsafe(`UPDATE fsbo_listing SET note = ? WHERE id = ?`, v || null, id);
+}

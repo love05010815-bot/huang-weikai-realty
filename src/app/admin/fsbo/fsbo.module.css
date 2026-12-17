@@ -1,0 +1,153 @@
+/* /admin/fsbo 的樣式。顏色一律 var(--adm-*)，不寫死色碼（2026-10-28 拍板）。 */
+
+.page { padding: 24px 18px 72px; }
+.head { margin-bottom: 16px; }
+.h1 { display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.lede { color: var(--adm-text-mute); font-size: 14px; margin: 0; line-height: 1.7; max-width: 760px; }
+.lede b { color: var(--adm-text-sub); }
+.error {
+  padding: 12px 14px; border-radius: 10px; line-height: 1.7; font-size: 14px;
+  background: rgba(var(--adm-danger-rgb), 0.12); color: var(--adm-danger);
+  border: 1px solid rgba(var(--adm-danger-rgb), 0.35);
+}
+.code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+
+.wrap { max-width: 920px; color: var(--adm-text); }
+
+.card {
+  background: var(--adm-card); border: 1px solid var(--adm-card-border);
+  border-radius: 14px; padding: 16px; margin-bottom: 18px; min-width: 0;
+}
+.h2 { font-size: 15px; margin: 0 0 12px; color: var(--adm-text-sub); }
+.hint { color: var(--adm-text-mute); font-size: 13px; line-height: 1.7; margin: 10px 0 0; }
+
+.linkRow { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.linkRow .input { flex: 1 1 260px; }
+
+.input {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 42px;
+  border: 1px solid var(--adm-card-border-strong); border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 16px;
+  background: var(--adm-input); color: var(--adm-text);
+}
+.input:focus, .paste:focus, .note:focus { outline: 2px solid var(--adm-brand); outline-offset: -1px; background: var(--adm-input-focus); }
+.input::placeholder, .paste::placeholder, .note::placeholder { color: var(--adm-text-mute); opacity: 0.85; }
+
+.paste {
+  box-sizing: border-box; display: block; width: 100%; min-width: 0; resize: none;
+  border: 2px dashed var(--adm-card-border-strong); border-radius: 12px;
+  padding: 14px; font: inherit; font-size: 16px; line-height: 1.7;
+  background: var(--adm-input); color: var(--adm-text);
+}
+.paste:disabled { opacity: 0.6; }
+
+.primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 0 16px; border: none; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 15px; font-weight: 700; text-decoration: none;
+  background: var(--adm-brand-deep); color: var(--adm-on-accent);
+}
+.primary:hover { background: var(--adm-brand-deeper); }
+.ghost {
+  min-height: 42px; padding: 0 14px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px;
+  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub);
+}
+.ghost:hover { border-color: var(--adm-brand); color: var(--adm-text); }
+
+.ok, .bad { font-size: 14px; line-height: 1.6; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; }
+.ok {
+  background: rgba(var(--adm-success-rgb), 0.14); color: var(--adm-success);
+  border: 1px solid rgba(var(--adm-success-rgb), 0.35);
+}
+.bad {
+  background: rgba(var(--adm-danger-rgb), 0.12); color: var(--adm-danger);
+  border: 1px solid rgba(var(--adm-danger-rgb), 0.35);
+}
+
+/* ---- 分頁 ---- */
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.tab, .tabOn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 14px;
+  border-radius: 999px; cursor: pointer; font: inherit; font-size: 15px;
+  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub);
+}
+.tabOn { background: var(--adm-brand-deep); border-color: var(--adm-brand-deep); color: var(--adm-on-accent); font-weight: 700; }
+.tabCount { font-size: 13px; opacity: 0.8; }
+.newDot {
+  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  background: rgba(var(--adm-warn-rgb), 0.18); color: var(--adm-warn);
+}
+.tabOn .newDot { background: var(--adm-bg-soft); color: var(--adm-brand-deep); }
+.select, .selectSm {
+  box-sizing: border-box; min-height: 42px; padding: 0 10px; border-radius: 10px; font: inherit; font-size: 15px;
+  border: 1px solid var(--adm-card-border-strong); background: var(--adm-input); color: var(--adm-text);
+}
+.select { margin-left: auto; }
+.selectSm { min-height: 40px; font-size: 14px; }
+
+.empty {
+  padding: 28px 16px; text-align: center; color: var(--adm-text-mute); font-size: 14px; line-height: 1.8;
+  border: 1px dashed var(--adm-card-border-strong); border-radius: 14px; margin: 0;
+}
+
+/* ---- 一筆一列 ---- */
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.item {
+  min-width: 0; background: var(--adm-card); border: 1px solid var(--adm-card-border);
+  border-radius: 14px; padding: 14px;
+}
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.chip, .chipNew, .chipState { font-size: 12px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.chip { background: rgba(var(--adm-ink-rgb), 0.06); color: var(--adm-text-sub); border: 1px solid rgba(var(--adm-ink-rgb), 0.14); }
+.chipNew { font-weight: 700; background: rgba(var(--adm-warn-rgb), 0.16); color: var(--adm-warn); border: 1px solid rgba(var(--adm-warn-rgb), 0.4); }
+.chipState { background: rgba(var(--adm-brand-rgb), 0.12); color: var(--adm-brand-soft); border: 1px solid rgba(var(--adm-brand-rgb), 0.35); }
+.days { font-size: 12px; color: var(--adm-text-mute); margin-left: auto; }
+
+.title { font-size: 17px; font-weight: 700; margin: 0 0 4px; line-height: 1.45; overflow-wrap: anywhere; }
+.facts { display: flex; gap: 12px; align-items: baseline; margin: 0 0 6px; font-size: 14px; color: var(--adm-text-sub); }
+.facts b { font-size: 18px; color: var(--adm-accent); }
+.summary {
+  margin: 0 0 10px; font-size: 13px; line-height: 1.7; color: var(--adm-text-mute); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.who { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 13px; color: var(--adm-text-sub); }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn, .btnMain, .btnGhost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 14px; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 14px; text-decoration: none; white-space: nowrap;
+}
+.btn { border: 1px solid var(--adm-card-border-strong); background: var(--adm-bg-soft); color: var(--adm-text); }
+.btn:hover:not(:disabled) { border-color: var(--adm-brand); }
+.btnMain { border: none; font-weight: 700; background: var(--adm-brand-deep); color: var(--adm-on-accent); }
+.btnMain:hover:not(:disabled) { background: var(--adm-brand-deeper); }
+.btnGhost { border: 1px solid transparent; background: transparent; color: var(--adm-text-mute); padding: 0 8px; }
+.btnGhost:hover:not(:disabled) { color: var(--adm-text); text-decoration: underline; }
+.btn:disabled, .btnMain:disabled, .btnGhost:disabled, .selectSm:disabled { opacity: 0.45; cursor: default; }
+
+.phoneBox { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.phoneBox .input { flex: 1 1 220px; }
+.phone {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 10px;
+  font-size: 20px; font-weight: 700; letter-spacing: 0.02em; text-decoration: none;
+  background: rgba(var(--adm-success-rgb), 0.14); color: var(--adm-success);
+  border: 1px solid rgba(var(--adm-success-rgb), 0.35);
+}
+
+.noteBox { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; margin-top: 10px; }
+.note {
+  box-sizing: border-box; flex: 1 1 260px; min-width: 0; resize: vertical; line-height: 1.6;
+  border: 1px solid var(--adm-card-border-strong); border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 16px;
+  background: var(--adm-input); color: var(--adm-text);
+}
+
+@media (max-width: 899px) {
+  .page { padding: 16px 12px 72px; }
+  .h1 { font-size: 22px; }
+  .select { margin-left: 0; width: 100%; }
+  .days { margin-left: 0; width: 100%; }
+  .actions > .btn, .actions > .btnMain { flex: 1 1 calc(50% - 4px); box-sizing: border-box; }
+  .linkRow > .primary { flex: 1 1 100%; }
+}

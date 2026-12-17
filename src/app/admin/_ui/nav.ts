@@ -116,6 +116,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       // 談屋主專任委託的過程紀錄：地址／591／樂屋案件一筆，去談一次加一筆追蹤紀錄。表 dev_lead / dev_lead_contact。
       { href: "/admin/leads", label: "開發物件追蹤", icon: "target" },
+      // 591 屋主自售：他每天早上把列表整頁複製貼進來（591 禁止程式抓取），一筆一列開 591／看電話／按「我聯繫了」就移到「有人在聯繫」。表 fsbo_listing。
+      { href: "/admin/fsbo", label: "屋主自售開發", icon: "search" },
     ],
   },
   {
