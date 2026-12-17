@@ -151,3 +151,11 @@
   .actions > .btn, .actions > .btnMain { flex: 1 1 calc(50% - 4px); box-sizing: border-box; }
   .linkRow > .primary { flex: 1 1 100%; }
 }
+
+/* ---- 給同事的連結 ---- */
+.summaryHead { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 15px; font-weight: 700; color: var(--adm-text-sub); }
+.linkList { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.linkList li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.linkList li .input { flex: 1 1 100%; font-size: 13px; }
+.linkName { flex: 1 1 140px; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.linkEmpty { color: var(--adm-text-mute); font-size: 13px; line-height: 1.7; }

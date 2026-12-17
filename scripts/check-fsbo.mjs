@@ -9,6 +9,7 @@ import {
   extractPhone,
   findPing,
   findPriceWan,
+  parse591Image,
   parse591Link,
   parseFsboHtml,
   parseFsboPaste,
@@ -39,7 +40,7 @@ t("物件頁連結認得出編號；列表／篩選／別站不算", () => {
 
 const card = (id, title, lines) => `
   <div class="item">
-    <a href="https://sale.591.com.tw/home/house/detail/2/${id}.html"><img src="x.jpg" alt="${title}"></a>
+    <a href="https://sale.591.com.tw/home/house/detail/2/${id}.html"><img src="data:image/gif;base64,R0lGOD" data-src="https://img1.591.com.tw/house/2026/12/${id}_765x517.water3.jpg" alt="${title}"></a>
     <div class="info">
       <a href="https://sale.591.com.tw/home/house/detail/2/${id}.html?x=1">${title}</a>
       ${lines.map((l) => `<p>${l}</p>`).join("")}
@@ -60,6 +61,24 @@ t("一頁三張卡 → 三筆，圖片連結與標題連結併成同一筆", () 
   assert.deepEqual(rows.map((r) => r.key), ["591:19284756", "591:19300001", "591:19300002"]);
   assert.equal(rows[0].url, "https://sale.591.com.tw/home/house/detail/2/19284756.html");
   assert.equal(rows[0].title, "清水近車站 屋主自售 三房平車");
+});
+
+t("照片：延遲載入的 data-src 優先、只收 591 網域的圖、每筆只拿自己連結裡的那張", () => {
+  const rows = parseFsboHtml(page);
+  assert.equal(rows[0].image, "https://img1.591.com.tw/house/2026/12/19284756_765x517.water3.jpg");
+  assert.equal(rows[1].image, "https://img1.591.com.tw/house/2026/12/19300001_765x517.water3.jpg");
+  assert.equal(parse591Image("https://tracker.example.com/a.jpg"), "");
+  assert.equal(parse591Image("data:image/gif;base64,R0lGOD"), "");
+  assert.equal(parse591Image("https://img2.591.com.tw/house/a.png!fit.300x300.jpg"), "https://img2.591.com.tw/house/a.png!fit.300x300.jpg");
+  assert.equal(parse591Image("https://www.591.com.tw/logo.svg"), "");
+  // 連結外面的圖（頁首 banner、卡片之間的廣告）不會被算成某一筆的照片
+  const html =
+    '<a href="/home/house/detail/2/20000011.html">甲</a><img src="https://img1.591.com.tw/ad/banner.jpg">' +
+    '<a href="/home/house/detail/2/20000012.html"><img src="https://img1.591.com.tw/house/b.jpg">乙</a>';
+  const [a, b] = parseFsboHtml(html);
+  assert.equal(a.image, "");
+  assert.equal(b.image, "https://img1.591.com.tw/house/b.jpg");
+  assert.ok(!a.summary.includes("591.com.tw") && !b.title.includes("http"));
 });
 
 t("開價抓總價不抓單價、千分位照算；坪數抓得到", () => {

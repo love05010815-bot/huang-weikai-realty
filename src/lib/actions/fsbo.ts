@@ -9,9 +9,10 @@
  *    畫面要的型別從 lib/fsbo-text.ts import。
  */
 import { revalidatePath } from "next/cache";
-import { auth } from "@/auth";
 import { isCurrentUserAdmin } from "@/lib/admin-check";
+import { OWNER } from "@/config/owner";
 import {
+  FSBO_OWNER,
   claimFsbo,
   dismissFsbo,
   importFsbo,
@@ -32,12 +33,8 @@ function describeError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-async function whoAmI(): Promise<{ email: string; name: string }> {
-  const session = await auth();
-  const u = (session?.user || {}) as { email?: string | null; name?: string | null };
-  const email = (u.email || "").toLowerCase();
-  return { email, name: (u.name || "").trim() || email.split("@")[0] || "我" };
-}
+/** 後台只有本人進得來：認領一律記成 "owner"，跟他自己的同事版連結是同一個人（見 lib/fsbo.ts 的 FSBO_OWNER） */
+const ME = { who: FSBO_OWNER, name: OWNER.alias };
 
 function okId(id: unknown): id is string {
   return typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id);
@@ -60,8 +57,7 @@ export async function claimFsboAction(id: string): Promise<Result> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   if (!okId(id)) return { ok: false, error: "缺少物件 id" };
   try {
-    const me = await whoAmI();
-    const got = await claimFsbo(id, me.email, me.name);
+    const got = await claimFsbo(id, ME.who, ME.name);
     revalidatePath("/admin/fsbo");
     return got ? { ok: true } : { ok: false, error: "這一件已經有人在聯繫了" };
   } catch (e) {
@@ -74,8 +70,7 @@ export async function dismissFsboAction(id: string, status: string): Promise<Res
   if (!okId(id)) return { ok: false, error: "缺少物件 id" };
   if (status !== "agent" && status !== "gone") return { ok: false, error: "不認得的狀態" };
   try {
-    const me = await whoAmI();
-    const got = await dismissFsbo(id, status, me.email, me.name);
+    const got = await dismissFsbo(id, status, ME.who, ME.name);
     revalidatePath("/admin/fsbo");
     return got ? { ok: true } : { ok: false, error: "這一件已經有人處理了" };
   } catch (e) {

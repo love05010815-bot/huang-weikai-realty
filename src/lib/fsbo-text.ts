@@ -21,6 +21,8 @@ export type FsboParsed = {
   ping: number | null;
   /** 卡片上的文字，原樣留著 —— 欄位沒解析到的時候，人還看得到 */
   summary: string;
+  /** 卡片上第一張照片的網址（591 自己的圖床）；沒讀到是空字串。畫面直接連過去顯示，我們不下載、不轉存 */
+  image: string;
 };
 
 /** 物件的處理狀態。open＝還沒人聯繫；contacting＝有人在聯繫；其餘＝已結束 */
@@ -79,6 +81,25 @@ export function parse591Link(href: string): { id: string; url: string } | null {
   return { id: m[1], url: `https://${host}${u.pathname}` };
 }
 
+/**
+ * 卡片照片的網址：只收 591 自己網域的圖（擋掉追蹤像素、data: 佔位圖、別站的圖）。
+ * 591 列表是延遲載入，真正的圖常在 data-src／data-original，src 是佔位圖 —— 呼叫端要依序試。
+ */
+export function parse591Image(src: string): string {
+  let u: URL;
+  try {
+    u = new URL(src.trim(), BASE);
+  } catch {
+    return "";
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return "";
+  const host = u.hostname.toLowerCase();
+  if (host !== "591.com.tw" && !host.endsWith(".591.com.tw")) return "";
+  if (!/[.](jpe?g|png|webp)(?:$|[!?@_])/i.test(u.pathname + u.search)) return "";
+  const out = `https://${host}${u.pathname}${u.search}`;
+  return out.length <= 500 ? out : "";
+}
+
 // ---------------------------------------------------------------- 欄位
 
 /** 開價（萬）。「38.5 萬/坪」是單價，跳過 */
@@ -123,6 +144,10 @@ export function extractPhone(text: string): string {
 const OPEN = "\u0001";
 const SEP = "\u0002";
 const CLOSE = "\u0003";
+const IMG_OPEN = "\u0004";
+const IMG_CLOSE = "\u0005";
+const IMG_RE = /\u0004([^\u0005]*)\u0005/g;
+const IMG_ATTRS = ["data-src", "data-original", "data-lazy-src", "src"];
 
 function decodeEntities(s: string): string {
   return s
@@ -151,7 +176,20 @@ function tidyLines(text: string): string[] {
     .filter(Boolean);
 }
 
-type Draft = { id: string; url: string; anchorTexts: string[]; body: string[] };
+type Draft = { id: string; url: string; anchorTexts: string[]; body: string[]; image: string };
+
+/** <img> 的屬性 → 照片標記（依序試延遲載入的屬性，最後才是 src）；不是 591 的圖就丟掉 */
+function imgMarker(attrs: string): string {
+  const found = new Map<string, string>();
+  for (const m of attrs.matchAll(/([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    found.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4] ?? "");
+  }
+  for (const name of IMG_ATTRS) {
+    const url = parse591Image(decodeEntities(found.get(name) ?? ""));
+    if (url) return ` ${IMG_OPEN}${url}${IMG_CLOSE} `;
+  }
+  return " ";
+}
 
 function finish(d: Draft): FsboParsed {
   const lines = tidyLines(d.body.join("\n"));
@@ -168,6 +206,7 @@ function finish(d: Draft): FsboParsed {
     priceWan: findPriceWan(summary),
     ping: findPing(summary),
     summary,
+    image: d.image,
   };
 }
 
@@ -180,7 +219,7 @@ export function parseFsboHtml(html: string): FsboParsed[] {
     return link ? `${OPEN}${link.id}${SEP}${link.url}${SEP}` : "";
   });
   s = s.replace(/<\/a\s*>/gi, CLOSE);
-  s = s.replace(/<img\b[^>]*>/gi, " ");
+  s = s.replace(/<img\b([^>]*)>/gi, (_, attrs: string) => imgMarker(attrs));
   s = s.replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/ul)\b[^>]*>/gi, "\n");
   s = s.replace(/<[^>]+>/g, " ");
   s = decodeEntities(s);
@@ -199,7 +238,7 @@ export function parseFsboHtml(html: string): FsboParsed[] {
       const id = s.slice(i + 1, a);
       const url = s.slice(a + 1, b);
       if (!cur || cur.id !== id) {
-        cur = drafts.get(id) ?? { id, url, anchorTexts: [], body: [] };
+        cur = drafts.get(id) ?? { id, url, anchorTexts: [], body: [], image: "" };
         drafts.set(id, cur);
       }
       anchorBuf = "";
@@ -214,7 +253,13 @@ export function parseFsboHtml(html: string): FsboParsed[] {
     }
     let j = i;
     while (j < s.length && s[j] !== OPEN && s[j] !== CLOSE) j += 1;
-    const chunk = s.slice(i, j);
+    // 照片只認「在這一筆的連結裡面」的那張 —— 連結外面的圖分不出是哪一張卡的，寧可不放
+    const inAnchor = anchorBuf !== null;
+    const target = cur;
+    const chunk = s.slice(i, j).replace(IMG_RE, (_, u: string) => {
+      if (target && inAnchor && !target.image) target.image = u;
+      return " ";
+    });
     if (cur) {
       cur.body.push(chunk);
       if (anchorBuf !== null) anchorBuf += chunk;
@@ -241,6 +286,7 @@ export function parseFsboPlain(text: string): FsboParsed[] {
         priceWan: findPriceWan(rest),
         ping: findPing(rest),
         summary: cut(rest, 500),
+        image: "",
       });
     }
   }

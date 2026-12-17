@@ -6,7 +6,8 @@
  *
  * 🔴 591 禁止程式自動抓取 —— 這頁沒有、也不准加「排程去抓」「貼網址自動帶入」。
  *
- * 目前只有管理員（他本人）進得來；認領已經記了是誰，之後開放同事只要換掉這裡的權限檢查。
+ * 這一頁只有管理員（他本人）進得來，負責「貼資料」與總覽。
+ * 同事用的是另一頁 /fsbo?key=…（卡片牆、只能認領與處理自己的），連結在這頁的「給同事的認領頁連結」。
  */
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -15,8 +16,12 @@ import { CIS } from "@/app/admin/_components/cis";
 import { Icon } from "@/app/admin/_ui/icons";
 import AdminGateNotice from "@/app/admin/appointments/AdminGateNotice";
 import { getAdminCheckArgs, isCurrentUserAdmin } from "@/lib/admin-check";
-import { listFsbo } from "@/lib/fsbo";
+import { FSBO_OWNER, listFsbo } from "@/lib/fsbo";
+import { listColleagues } from "@/lib/match/colleagues";
+import { getIntakeKey } from "@/lib/match/intake-key";
 import { taipeiDay } from "@/lib/site-visits";
+import { SITE_URL } from "@/config/owner";
+import TeamLinks, { type TeamLink } from "./TeamLinks";
 import FsboBoard, { type BoardItem } from "./FsboBoard";
 import styles from "./fsbo.module.css";
 
@@ -50,13 +55,25 @@ export default async function FsboAdminPage() {
       note: r.note ?? "",
       status: r.status,
       claimedName: r.claimedName,
-      mine: Boolean(r.claimedBy) && r.claimedBy === email.toLowerCase(),
+      mine: r.claimedBy === FSBO_OWNER,
       claimedDay: r.claimedAt ? taipeiDay(r.claimedAt) : null,
       firstSeenDay: r.firstSeenDay,
       lastSeenDay: r.lastSeenDay,
     }));
   } catch (e) {
     loadError = e instanceof Error ? e.message : String(e);
+  }
+
+  // 同事版 /fsbo 的連結：金鑰跟買方建檔同一把。拿不到不影響主畫面，那一塊就不顯示。
+  let links: TeamLink[] = [];
+  try {
+    const teamUrl = (k: string) => `${SITE_URL}/fsbo?key=${encodeURIComponent(k)}`;
+    links = [{ id: "owner", name: "我", url: teamUrl(await getIntakeKey()), mine: true }];
+    for (const c of await listColleagues()) {
+      if (c.active) links.push({ id: c.id, name: c.name, url: teamUrl(c.intakeKey), mine: false });
+    }
+  } catch (e) {
+    console.error("[admin/fsbo] 拿不到同事連結:", e);
   }
 
   return (
@@ -78,7 +95,10 @@ export default async function FsboAdminPage() {
           先確認 <code className={styles.code}>DATABASE_URL</code> 有沒有設，以及 TiDB 是不是在睡。
         </p>
       ) : (
-        <FsboBoard items={items} today={today} />
+        <>
+          {links.length > 0 && <TeamLinks links={links} />}
+          <FsboBoard items={items} today={today} />
+        </>
       )}
     </main>
   );
