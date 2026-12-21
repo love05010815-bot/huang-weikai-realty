@@ -12,6 +12,7 @@
     "db:studio": "prisma studio",
     "deploy": "node scripts/deploy.js",
     "check:photo-fix": "node --experimental-strip-types scripts/check-photo-fix.mjs",
+    "check:deal-post": "node --experimental-strip-types scripts/check-deal-post.mjs",
     "check:rental-sheet": "node --experimental-strip-types scripts/check-rental-sheet.mjs",
     "check:storyboard": "node --experimental-strip-types scripts/check-storyboard.mjs",
     "storyboard": "node --experimental-strip-types --env-file=.env.local scripts/storyboard.mjs",
