@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { detectArea } from "@/lib/dev-leads-text";
 import { LEAD_AREAS } from "@/config/dev-leads";
-import { FSBO_STATUS, cut, extractPhone, parse591Image, stripPhones, type FsboParsed, type FsboStatus } from "@/lib/fsbo-text";
+import { FSBO_STATUS, cut, extractPhone, parseListingImage, parseListingLink, stripPhones, type FsboParsed, type FsboStatus } from "@/lib/fsbo-text";
 
 /**
  * claimed_by 存的是「誰」：本人＝"owner"（後台與本人的同事版連結都算同一個人）、同事＝"c:<match_colleague.id>"。
@@ -163,15 +163,9 @@ export function sanitizeImport(items: unknown): FsboParsed[] {
     const o = (it ?? {}) as Record<string, unknown>;
     const key = String(o.key ?? "");
     const url = String(o.url ?? "");
-    const m = key.match(/^591:(\d{6,10})$/);
-    if (!m) continue;
-    let host = "";
-    try {
-      host = new URL(url).hostname.toLowerCase();
-    } catch {
-      continue;
-    }
-    if (!/^https:\/\//.test(url) || !(host === "591.com.tw" || host.endsWith(".591.com.tw")) || !url.includes(m[1])) continue;
+    // 網址要是三個來源站的單一物件頁，而且算出來的 key 要跟送來的一樣（不信畫面傳來的 key）
+    const link = /^https:\/\//.test(url) ? parseListingLink(url) : null;
+    if (!link || link.key !== key) continue;
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1e7 ? v : null);
     out.set(key, {
       key,
@@ -180,7 +174,7 @@ export function sanitizeImport(items: unknown): FsboParsed[] {
       priceWan: n(o.priceWan),
       ping: n(o.ping),
       summary: cut(stripPhones(String(o.summary ?? "")), 500),
-      image: parse591Image(String(o.image ?? "")),
+      image: parseListingImage(String(o.image ?? "")),
     });
   }
   return [...out.values()];
@@ -372,8 +366,8 @@ export function validateFsboInfo(input: FsboInfoInput): { ok: true; value: FsboI
   const ping = numOrNull(input?.ping, "坪數", 1e5);
   if (!ping.ok) return ping;
   const rawImage = String(input?.imageUrl ?? "").trim();
-  const imageUrl = rawImage ? parse591Image(rawImage) : "";
-  if (rawImage && !imageUrl) return { ok: false, error: "照片網址要是 591 的圖片網址（在 591 的照片上按右鍵 →「複製圖片位址」）" };
+  const imageUrl = rawImage ? parseListingImage(rawImage) : "";
+  if (rawImage && !imageUrl) return { ok: false, error: "照片網址要是 591／樂屋網／好房網的圖片網址（在那張照片上按右鍵 →「複製圖片位址」）" };
   return {
     ok: true,
     value: {

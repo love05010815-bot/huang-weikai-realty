@@ -47,7 +47,7 @@ function okId(id: unknown): id is string {
 export async function importFsboAction(items: unknown): Promise<Result & { added?: number; seen?: number }> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   const clean = sanitizeImport(items);
-  if (clean.length === 0) return { ok: false, error: "貼上的內容裡沒有 591 物件連結" };
+  if (clean.length === 0) return { ok: false, error: "內容裡沒有讀到 591／樂屋網／好房網的出售物件連結" };
   try {
     const r = await importFsbo(clean, taipeiDay());
     revalidatePath("/admin/fsbo");
@@ -61,7 +61,7 @@ export async function importFsboAction(items: unknown): Promise<Result & { added
 export async function importFsboDetailAction(item: unknown, phone: unknown): Promise<Result & { mode?: "added" | "updated"; phoneSaved?: boolean }> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   const [clean] = sanitizeImport([item]);
-  if (!clean) return { ok: false, error: "沒讀到物件編號，請確認複製的是 591 的物件頁" };
+  if (!clean) return { ok: false, error: "沒讀到物件編號，請確認是 591／樂屋網／好房網的出售物件頁" };
   const tel = extractPhone(String(phone ?? "").slice(0, 80));
   try {
     const mode = await upsertFsboDetail(clean, tel, taipeiDay());

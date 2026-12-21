@@ -61,6 +61,14 @@ function launchUrl(p) {
   return "https://user.591.com.tw/post/first";
 }
 
+const FSBO_TAB_KEY = "fsbo:tab";
+const FSBO_ADMIN_URL = "https://weikaihouse.com/admin/fsbo";
+/** 報到的是不是後台的自售開發頁（manifest 的 matches 已經限制過，這裡再認一次） */
+const isFsboAdmin = (url) =>
+  /^https:\/\/(www\.)?weikaihouse\.com\/admin\/fsbo/.test(url || "") ||
+  /^https:\/\/huang-weikai-realty\.vercel\.app\/admin\/fsbo/.test(url || "") ||
+  /^http:\/\/localhost:3000\/admin\/fsbo/.test(url || "");
+
 chrome.action.onClicked.addListener(() => {
   chrome.tabs.create({ url: chrome.runtime.getURL("app.html") });
 });
@@ -209,6 +217,51 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
       }
       return { ok: true, stats };
+    });
+  }
+  // ───────── 自售開發：591／樂屋網／好房網頁面上的「送進自售開發」（fsbo-capture.js）→ 後台 /admin/fsbo（fsbo-bridge.js）
+  // 這裡只負責「把他按下去那一頁的內容轉交給後台分頁」，**不准自己去那三個站抓任何東西**。
+  if (msg.type === "fsbo:hello") {
+    // 後台頁面掛好了：記住是哪個分頁、並打開三個站上的按鈕（只有他這台開過後台的 Chrome 會有）
+    return reply(async () => {
+      if (!sender.tab || !isFsboAdmin(sender.url)) throw new Error("不是後台頁面");
+      await chrome.storage.session.set({ [FSBO_TAB_KEY]: sender.tab.id });
+      await chrome.storage.local.set({ "fsbo:enabled": true });
+      return { ok: true };
+    });
+  }
+  if (msg.type === "fsbo:capture") {
+    return reply(async () => {
+      const p = msg.payload;
+      if (!p || p.v !== 1 || typeof p.url !== "string" || typeof p.html !== "string") throw new Error("資料格式不對");
+      const deliver = async (tabId) => {
+        try {
+          return await chrome.tabs.sendMessage(tabId, { type: "fsbo:deliver", payload: p });
+        } catch {
+          return null; // 那個分頁關了、跳去別頁、或外掛重新載入過
+        }
+      };
+      const known = (await chrome.storage.session.get(FSBO_TAB_KEY))[FSBO_TAB_KEY];
+      let r = typeof known === "number" ? await deliver(known) : null;
+      if (r) return r;
+      // 沒有開著的後台分頁 → 在背景開一個，等它報到（沒登入的話不會報到）
+      await chrome.storage.session.remove(FSBO_TAB_KEY);
+      const tab = await chrome.tabs.create({ url: FSBO_ADMIN_URL, active: false });
+      const t0 = Date.now();
+      while (Date.now() - t0 < 20000) {
+        await new Promise((res) => setTimeout(res, 400));
+        if ((await chrome.storage.session.get(FSBO_TAB_KEY))[FSBO_TAB_KEY] === tab.id) {
+          r = await deliver(tab.id);
+          break;
+        }
+      }
+      if (r) return r;
+      try {
+        await chrome.tabs.update(tab.id, { active: true });
+      } catch {
+        /* 分頁被關掉了 */
+      }
+      return { ok: false, text: "後台還沒準備好（可能要先登入）。已經幫你把後台開在這個分頁，登入後回原本那一頁再按一次。" };
     });
   }
   if (msg.type === "p591:license-check") {

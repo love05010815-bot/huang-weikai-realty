@@ -17,7 +17,7 @@ import {
   teamReleaseAction,
   teamResultAction,
 } from "@/lib/actions/fsbo-team";
-import { FSBO_RESULT_OPTIONS, FSBO_STATUS_LABEL, telHref, type FsboStatus } from "@/lib/fsbo-text";
+import { FSBO_RESULT_OPTIONS, FSBO_STATUS_LABEL, siteLabelOfUrl, telHref, type FsboStatus } from "@/lib/fsbo-text";
 import styles from "./fsbo-team.module.css";
 
 export type TeamBucket = "open" | "mine" | "others";
@@ -227,23 +227,23 @@ function Card({
   const [imgOk, setImgOk] = useState(Boolean(it.imageUrl));
   return (
     <li className={styles.card}>
-      <a className={styles.photo} href={it.url} target="_blank" rel="noopener noreferrer" aria-label="在 591 看這個物件">
+      <a className={styles.photo} href={it.url} target="_blank" rel="noopener noreferrer" aria-label={`在${siteLabelOfUrl(it.url)}看這個物件`}>
         {imgOk ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={it.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setImgOk(false)} />
         ) : (
           <span className={styles.noPhoto}>
             <Icon name="home" />
-            點開 591 看照片
+            點開{siteLabelOfUrl(it.url)}看照片
           </span>
         )}
-        <span className={styles.badge}>591</span>
+        <span className={styles.badge}>{siteLabelOfUrl(it.url)}</span>
         {it.bucket === "open" && it.firstSeenDay === today && <span className={styles.badgeNew}>今天新增</span>}
       </a>
 
       <div className={styles.body}>
         <p className={styles.price}>
-          {it.priceWan !== null ? <b>{fmtNum(it.priceWan)} 萬</b> : <b className={styles.priceNone}>開價見 591</b>}
+          {it.priceWan !== null ? <b>{fmtNum(it.priceWan)} 萬</b> : <b className={styles.priceNone}>開價見{siteLabelOfUrl(it.url)}</b>}
           <span>{it.area || "未分區"}</span>
         </p>
         <h2 className={styles.title}>{it.title || "（沒讀到標題）"}</h2>
@@ -342,7 +342,7 @@ function MineBox({
             className={styles.input}
             value={phoneDraft}
             onChange={(e) => setPhoneDraft(e.target.value)}
-            placeholder="在 591 看到屋主電話後貼這裡"
+            placeholder="在物件頁看到屋主電話後貼這裡"
             inputMode="tel"
           />
           <button type="button" className={styles.btnSm} disabled={busy || !phoneDraft.trim()} onClick={() => onPhone(phoneDraft)}>

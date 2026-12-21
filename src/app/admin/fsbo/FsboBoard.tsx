@@ -6,7 +6,7 @@
  * - 區域下拉的選項從資料算出來，不列 0 筆的區。
  * - 只能 import lib/fsbo-text.ts（lib/fsbo.ts 有 Prisma）。
  */
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Icon } from "@/app/admin/_ui/icons";
 import {
   claimFsboAction,
@@ -23,13 +23,24 @@ import { LEAD_AREAS } from "@/config/dev-leads";
 import { parseMany } from "@/lib/rival-parser";
 import {
   FSBO_RESULT_OPTIONS,
+  FSBO_SITE_LABEL,
   FSBO_STATUS_LABEL,
+  captureToDetail,
   detailIdOf,
   detailToFsbo,
+  linkShapes,
+  parseFsboHtml,
   parseFsboPaste,
+  parseListingLink,
   pickDetailImage,
+  siteLabelOfUrl,
+  siteOfUrl,
   tabOf,
   telHref,
+  type FsboCapture,
+  type FsboDetail,
+  type FsboParsed,
+  type FsboSite,
   type FsboStatus,
   type FsboTab,
 } from "@/lib/fsbo-text";
@@ -66,13 +77,26 @@ const TABS: { key: FsboTab; label: string }[] = [
 const md = (day: string | null) => (day ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}` : "");
 const fmtNum = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en-US") : String(n));
 
-function is591ListUrl(v: string): boolean {
-  try {
-    const u = new URL(v);
-    return u.protocol === "https:" && (u.hostname === "591.com.tw" || u.hostname.endsWith(".591.com.tw"));
-  } catch {
-    return false;
-  }
+const LINKS_KEY = "fsbo-list-urls";
+type SavedLinks = Partial<Record<FsboSite, string>>;
+
+const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
+
+/** 外掛送來的東西 → FsboCapture；不是物件就回 null。長度在這裡封頂（列表頁的 html 可以到幾 MB，解析在瀏覽器做、不送伺服器） */
+function toCapture(p: unknown): FsboCapture | null {
+  if (!p || typeof p !== "object") return null;
+  const o = p as Record<string, unknown>;
+  const url = str(o.url, 2000);
+  if (!url) return null;
+  return {
+    url,
+    title: str(o.title, 300),
+    text: str(o.text, 1_000_000),
+    html: str(o.html, 8_000_000),
+    ogTitle: str(o.ogTitle, 300),
+    ogDesc: str(o.ogDesc, 1000),
+    ogImage: str(o.ogImage, 600),
+  };
 }
 
 export default function FsboBoard({ items, today }: { items: BoardItem[]; today: string }) {
@@ -84,17 +108,22 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const [listUrl, setListUrl] = useState("");
-  const [listUrlDraft, setListUrlDraft] = useState("");
-  const [editLink, setEditLink] = useState(false);
+  const [links, setLinks] = useState<SavedLinks>({});
+  const [linkDraft, setLinkDraft] = useState("");
+  const [extOn, setExtOn] = useState(false);
 
   useEffect(() => {
     try {
-      const v = localStorage.getItem(LINK_KEY) ?? "";
-      if (is591ListUrl(v)) {
-        setListUrl(v);
-        setListUrlDraft(v);
+      const next: SavedLinks = {};
+      const old = localStorage.getItem(LINK_KEY) ?? ""; // 只有 591 那個年代存的單一網址
+      if (siteOfUrl(old) === "591") next["591"] = old;
+      const saved: unknown = JSON.parse(localStorage.getItem(LINKS_KEY) ?? "{}");
+      if (saved && typeof saved === "object") {
+        for (const [k, v] of Object.entries(saved as Record<string, unknown>)) {
+          if (typeof v === "string" && siteOfUrl(v) === k) next[k as FsboSite] = v;
+        }
       }
+      setLinks(next);
     } catch {
       /* 無痕視窗讀不到就當沒存過 */
     }
@@ -141,38 +170,53 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
     });
   }
 
+  async function ingestDetail(d: FsboDetail, idLabel: string): Promise<Msg> {
+    const r = await importFsboDetailAction(d, d.phone);
+    if (!r.ok) return { tone: "bad", text: r.error ?? "寫入失敗" };
+    const missing = [!d.title && "標題", d.priceWan === null && "開價", !d.image && "照片", !r.phoneSaved && "電話"].filter(Boolean);
+    return {
+      tone: "ok",
+      text:
+        `${r.mode === "added" ? "新增了" : "更新了"}這一筆${d.title ? `「${d.title}」` : `（${idLabel}）`}` +
+        `${d.priceWan !== null ? `，開價 ${d.priceWan} 萬` : ""}。` +
+        (missing.length ? `沒讀到：${missing.join("、")}——在那一筆按「編輯」可以自己補。` : "標題、開價、照片、電話都帶進來了。"),
+    };
+  }
+
+  async function ingestList(parsed: FsboParsed[]): Promise<Msg> {
+    const r = await importFsboAction(parsed);
+    if (!r.ok) return { tone: "bad", text: r.error ?? "寫入失敗" };
+    if ((r.added ?? 0) > 0) setTab("open");
+    return {
+      tone: "ok",
+      text: `讀到 ${parsed.length} 筆：新增 ${r.added ?? 0} 筆、${r.seen ?? 0} 筆之前就有了。${(r.added ?? 0) > 0 ? "新的排在「還沒人聯繫」最上面。" : ""}`,
+    };
+  }
+
+  /** 寫入一批：訊息印在貼上區，也把同一句回給呼叫的人（外掛要顯示在他正在看的那一頁上） */
+  function runIngest(job: () => Promise<Msg>, pending: string): Promise<Msg> {
+    setPasteMsg({ tone: "ok", text: pending });
+    setBusy("paste");
+    return job()
+      .catch((err): Msg => ({ tone: "bad", text: err instanceof Error ? err.message : "連線失敗，請再試一次" }))
+      .then((m) => {
+        setPasteMsg(m);
+        setBusy(null);
+        return m;
+      });
+  }
+
   function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     e.preventDefault();
     const html = e.clipboardData.getData("text/html");
     const text = e.clipboardData.getData("text/plain");
 
-    // 貼的是「單一物件頁」：那一頁的文字裡有物件編號，整頁就是這一筆（頁面上其他連結是推薦物件，不收）
+    // 貼的是 591「單一物件頁」：那一頁的文字裡有物件編號，整頁就是這一筆（頁面上其他連結是推薦物件，不收）
     const detailId = detailIdOf(text);
     if (detailId) {
       const d = detailToFsbo(detailId, parseMany(text)[0] ?? null, text);
       d.image = pickDetailImage(html);
-      setPasteMsg({ tone: "ok", text: "讀到一筆物件頁，寫入中…" });
-      setBusy("paste");
-      startTransition(async () => {
-        try {
-          const r = await importFsboDetailAction(d, d.phone);
-          if (!r.ok) setPasteMsg({ tone: "bad", text: r.error ?? "寫入失敗" });
-          else {
-            const missing = [!d.title && "標題", d.priceWan === null && "開價", !d.image && "照片", !r.phoneSaved && "電話"].filter(Boolean);
-            setPasteMsg({
-              tone: "ok",
-              text:
-                `${r.mode === "added" ? "新增了" : "更新了"}這一筆${d.title ? `「${d.title}」` : `（編號 ${detailId}）`}` +
-                `${d.priceWan !== null ? `，開價 ${d.priceWan} 萬` : ""}。` +
-                (missing.length ? `沒讀到：${missing.join("、")}——在那一筆按「編輯」可以自己補。` : "標題、開價、照片、電話都帶進來了。"),
-            });
-          }
-        } catch (err) {
-          setPasteMsg({ tone: "bad", text: err instanceof Error ? err.message : "連線失敗，請再貼一次" });
-        } finally {
-          setBusy(null);
-        }
-      });
+      void runIngest(() => ingestDetail(d, `編號 ${detailId}`), "讀到一筆物件頁，寫入中…");
       return;
     }
 
@@ -181,77 +225,134 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
       setPasteMsg({
         tone: "bad",
         text: html
-          ? "貼上的內容裡沒有讀到 591 的出售物件。請在 591 的列表頁或單一物件頁按 Ctrl+A、Ctrl+C 再貼一次。"
-          : "這次貼上的只有純文字、沒有連結（手機複製通常會這樣）。請用電腦的 Chrome 開 591 列表，Ctrl+A、Ctrl+C 再貼；或是一行貼一條物件網址。",
+          ? "貼上的內容裡沒有讀到 591／樂屋網／好房網的出售物件。請在列表頁或單一物件頁按 Ctrl+A、Ctrl+C 再貼一次。"
+          : "這次貼上的只有純文字、沒有連結（手機複製通常會這樣）。請用電腦的 Chrome 開列表，Ctrl+A、Ctrl+C 再貼；或是一行貼一條物件網址。",
       });
       return;
     }
-    setPasteMsg({ tone: "ok", text: `讀到 ${parsed.length} 筆，寫入中…` });
-    setBusy("paste");
-    startTransition(async () => {
-      try {
-        const r = await importFsboAction(parsed);
-        if (!r.ok) setPasteMsg({ tone: "bad", text: r.error ?? "寫入失敗" });
-        else {
-          setPasteMsg({
-            tone: "ok",
-            text: `讀到 ${parsed.length} 筆：新增 ${r.added ?? 0} 筆、${r.seen ?? 0} 筆之前就有了。${(r.added ?? 0) > 0 ? "新的排在「還沒人聯繫」最上面。" : ""}`,
-          });
-          if ((r.added ?? 0) > 0) setTab("open");
-        }
-      } catch (err) {
-        setPasteMsg({ tone: "bad", text: err instanceof Error ? err.message : "連線失敗，請再貼一次" });
-      } finally {
-        setBusy(null);
-      }
-    });
+    void runIngest(() => ingestList(parsed), `讀到 ${parsed.length} 筆，寫入中…`);
   }
 
-  function saveListUrl() {
-    const v = listUrlDraft.trim();
-    if (v && !is591ListUrl(v)) {
-      setPasteMsg({ tone: "bad", text: "這不是 591 的網址（要 https://…591.com.tw 開頭）。" });
+  /** 外掛「送進自售開發」送來的一頁：網址是單一物件頁 → 那一筆；不是 → 當列表，收頁面上所有出售物件連結 */
+  function onCapture(cap: FsboCapture): Promise<Msg> {
+    const site = siteOfUrl(cap.url);
+    const done = (m: Msg) => {
+      setPasteMsg(m);
+      return Promise.resolve(m);
+    };
+    if (!site) return done({ tone: "bad", text: "這一頁不是 591／樂屋網／好房網的頁面。" });
+    const link = parseListingLink(cap.url);
+    if (link) {
+      const d = captureToDetail(link, cap, link.site === "591" ? (parseMany(cap.text)[0] ?? null) : null);
+      return runIngest(() => ingestDetail(d, `${FSBO_SITE_LABEL[site]} ${link.id}`), `收到${FSBO_SITE_LABEL[site]}的一筆物件頁，寫入中…`);
+    }
+    const parsed = parseFsboHtml(cap.html, cap.url);
+    if (parsed.length === 0) {
+      const shapes = linkShapes(cap.html, cap.url);
+      return done({
+        tone: "bad",
+        text:
+          `${FSBO_SITE_LABEL[site]}這一頁沒有認到出售物件的連結。` +
+          (shapes.length ? `頁面上的連結長這樣：${shapes.join("；")} —— 把這一行貼給 Claude 就能修。` : "請確認開的是出售列表或物件頁。"),
+      });
+    }
+    return runIngest(() => ingestList(parsed), `收到${FSBO_SITE_LABEL[site]}的 ${parsed.length} 筆，寫入中…`);
+  }
+
+  // 外掛的橋（tools/post591-extension/fsbo-bridge.js）用 postMessage 把那一頁交過來；處理完把同一句訊息回給它
+  const captureRef = useRef(onCapture);
+  useEffect(() => {
+    captureRef.current = onCapture;
+  });
+  useEffect(() => {
+    const origin = window.location.origin;
+    function onMsg(ev: MessageEvent) {
+      if (ev.source !== window || ev.origin !== origin || !ev.data || typeof ev.data !== "object") return;
+      if (ev.data.type === "fsbo:bridge-here") {
+        setExtOn(true);
+        window.postMessage({ type: "fsbo:ready" }, origin);
+        return;
+      }
+      if (ev.data.type !== "fsbo:page") return;
+      const id = ev.data.id;
+      const reply = (m: Msg) => window.postMessage({ type: "fsbo:page-result", id, ok: m.tone === "ok", text: m.text }, origin);
+      const cap = toCapture(ev.data.payload);
+      if (!cap) {
+        reply({ tone: "bad", text: "外掛送來的內容讀不懂，請到 chrome://extensions 把外掛重新載入。" });
+        return;
+      }
+      void captureRef.current(cap).then(reply);
+    }
+    window.addEventListener("message", onMsg);
+    if (document.documentElement.hasAttribute("data-fsbo-ext")) setExtOn(true);
+    window.postMessage({ type: "fsbo:ready" }, origin);
+    return () => window.removeEventListener("message", onMsg);
+  }, []);
+
+  function saveLink() {
+    const v = linkDraft.trim();
+    const site = siteOfUrl(v);
+    if (!site) {
+      setPasteMsg({ tone: "bad", text: "這不是 591／樂屋網／好房網的網址（要 https:// 開頭）。" });
       return;
     }
+    storeLinks({ ...links, [site]: v });
+    setLinkDraft("");
+    setPasteMsg(null);
+  }
+
+  function storeLinks(next: SavedLinks) {
     try {
-      if (v) localStorage.setItem(LINK_KEY, v);
-      else localStorage.removeItem(LINK_KEY);
+      localStorage.setItem(LINKS_KEY, JSON.stringify(next));
     } catch {
       /* 存不了就這次有效 */
     }
-    setListUrl(v);
-    setEditLink(false);
-    setPasteMsg(null);
+    setLinks(next);
   }
 
   return (
     <div className={styles.wrap}>
       <section className={styles.card}>
-        <h2 className={styles.h2}>① 開 591 → ② 整頁複製 → ③ 貼在這裡</h2>
+        <h2 className={styles.h2}>把物件送進來：外掛按一下，或整頁複製貼上</h2>
+        <p className={extOn ? styles.ok : styles.hint}>
+          {extOn
+            ? "外掛已連上：在 591／樂屋網／好房網的列表頁或物件頁，按左下角的「送進自售開發」，那一頁就會進來，不用複製貼上。"
+            : "還沒偵測到外掛。到 chrome://extensions 把「591 刊登助手」按 ↻ 重新載入，再回這一頁重新整理一次，三個站的頁面左下角就會出現「送進自售開發」按鈕。"}
+        </p>
         <div className={styles.linkRow}>
-          {listUrl && !editLink ? (
-            <>
-              <a className={styles.primary} href={listUrl} target="_blank" rel="noopener noreferrer">
-                <Icon name="externalLink" /> 開啟我的 591 屋主自售列表
-              </a>
-              <button type="button" className={styles.ghost} onClick={() => setEditLink(true)}>
-                換網址
-              </button>
-            </>
-          ) : (
-            <>
-              <input
-                className={styles.input}
-                value={listUrlDraft}
-                onChange={(e) => setListUrlDraft(e.target.value)}
-                placeholder="貼上你在 591 篩好「屋主刊登」那一頁的網址，之後一鍵開啟"
-                inputMode="url"
-              />
-              <button type="button" className={styles.ghost} onClick={saveListUrl}>
-                記住
-              </button>
-            </>
+          {(Object.keys(FSBO_SITE_LABEL) as FsboSite[]).map((site) =>
+            links[site] ? (
+              <span key={site} className={styles.linkRow}>
+                <a className={styles.primary} href={links[site]} target="_blank" rel="noopener noreferrer">
+                  <Icon name="externalLink" /> 開{FSBO_SITE_LABEL[site]}屋主自售列表
+                </a>
+                <button
+                  type="button"
+                  className={styles.ghost}
+                  aria-label={`移除${FSBO_SITE_LABEL[site]}的列表網址`}
+                  onClick={() => {
+                    const next = { ...links };
+                    delete next[site];
+                    storeLinks(next);
+                  }}
+                >
+                  移除
+                </button>
+              </span>
+            ) : null,
           )}
+        </div>
+        <div className={styles.linkRow}>
+          <input
+            className={styles.input}
+            value={linkDraft}
+            onChange={(e) => setLinkDraft(e.target.value)}
+            placeholder="貼上你在 591／樂屋網／好房網篩好「屋主自售」那一頁的網址，之後一鍵開啟（每個站記一條）"
+            inputMode="url"
+          />
+          <button type="button" className={styles.ghost} onClick={saveLink}>
+            記住
+          </button>
         </div>
         <textarea
           className={styles.paste}
@@ -259,12 +360,12 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
           onChange={() => undefined}
           onPaste={onPaste}
           disabled={busy === "paste"}
-          placeholder={"在 591 的列表頁、或某一間的物件頁，按 Ctrl+A（全選）、Ctrl+C（複製），\n然後點這一格按 Ctrl+V。物件頁會把標題、開價、照片、電話一起帶進來。"}
-          rows={4}
+          placeholder={"沒裝外掛也能用：在列表頁、或某一間的物件頁，按 Ctrl+A（全選）、Ctrl+C（複製），\n然後點這一格按 Ctrl+V。"}
+          rows={3}
         />
         {pasteMsg && <p className={pasteMsg.tone === "ok" ? styles.ok : styles.bad}>{pasteMsg.text}</p>}
         <p className={styles.hint}>
-          591 不允許程式自動抓資料，所以要你自己複製貼上；重複貼沒關係，看過的不會再加一次，已經有人在聯繫的也不會跳回來。
+          這三個站都不允許程式自己去抓資料，所以只收「你自己開著的那一頁」：外掛不會翻頁、不會幫你點顯示電話。重複送沒關係，看過的不會再加一次，已經有人在聯繫的也不會跳回來。
         </p>
       </section>
 
@@ -298,7 +399,7 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
       {shown.length === 0 ? (
         <p className={styles.empty}>
           {items.length === 0
-            ? "還沒有資料。照上面三步把 591 列表貼進來，就會一筆一筆列在這裡。"
+            ? "還沒有資料。用外掛把列表頁送進來（或整頁複製貼上），就會一筆一筆列在這裡。"
             : tab === "open"
               ? "這裡清空了——每一件都有人在聯繫或已經結束。明天早上再貼一次新的列表。"
               : tab === "contacting"
@@ -339,7 +440,7 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
 
                 <div className={styles.actions}>
                   <a className={styles.btn} href={it.url} target="_blank" rel="noopener noreferrer">
-                    <Icon name="externalLink" /> 開 591
+                    <Icon name="externalLink" /> 開 {siteLabelOfUrl(it.url)}
                   </a>
                   <button
                     type="button"
@@ -483,7 +584,7 @@ function PhoneBox({ item, busy, onSave }: { item: BoardItem; busy: boolean; onSa
         className={styles.input}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
-        placeholder="按「開 591」看到屋主電話後，貼在這裡（帶姓名也可以）"
+        placeholder="開物件頁看到屋主電話後，貼在這裡（帶姓名也可以）"
         inputMode="tel"
       />
       <button type="button" className={styles.btn} disabled={busy || (!draft.trim() && !item.ownerPhone)} onClick={() => onSave(draft)}>
@@ -516,7 +617,7 @@ function NoteBox({ initial, busy, onSave }: { initial: string; busy: boolean; on
 
 type InfoInput = { title: string; area: string; priceWan: string; ping: string; summary: string; imageUrl: string };
 
-/** 補／改物件資訊：解析沒讀到的欄位他自己填。存的時候伺服器會再驗一次（區域、數字、照片網址要是 591 的） */
+/** 補／改物件資訊：解析沒讀到的欄位他自己填。存的時候伺服器會再驗一次（區域、數字、照片網址要是三個來源站的） */
 function InfoEditor({
   item,
   busy,
@@ -572,7 +673,7 @@ function InfoEditor({
         <textarea className={styles.note} value={v.summary} onChange={set("summary")} rows={3} maxLength={500} />
       </label>
       <label className={styles.field}>
-        <span>照片網址（在 591 的照片上按右鍵 →「複製圖片位址」貼進來；留空就沒有照片）</span>
+        <span>照片網址（在物件頁的照片上按右鍵 →「複製圖片位址」貼進來；留空就沒有照片）</span>
         <input className={styles.input} value={v.imageUrl} onChange={set("imageUrl")} inputMode="url" placeholder="https://img1.591.com.tw/…" />
       </label>
       <div className={styles.actions}>

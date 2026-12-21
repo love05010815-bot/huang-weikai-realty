@@ -87,23 +87,107 @@ export function parse591Link(href: string): { id: string; url: string } | null {
   return { id: m[1], url: `https://${host}${u.pathname}` };
 }
 
+// ---------------------------------------------------------------- 三個來源站（2026-12-21 起：591＋樂屋網＋好房網）
+
+export type FsboSite = "591" | "rakuya" | "housefun";
+
+const SITE_DOMAIN: Record<FsboSite, string> = {
+  "591": "591.com.tw",
+  rakuya: "rakuya.com.tw",
+  housefun: "housefun.com.tw",
+};
+
+export const FSBO_SITE_LABEL: Record<FsboSite, string> = { "591": "591", rakuya: "樂屋網", housefun: "好房網" };
+
+const underDomain = (host: string, domain: string): boolean => host === domain || host.endsWith(`.${domain}`);
+
+/** 主機名是三個來源站的哪一個（含子網域）；都不是回 null */
+export function siteOfHost(hostname: string): FsboSite | null {
+  const host = (hostname ?? "").toLowerCase();
+  for (const site of Object.keys(SITE_DOMAIN) as FsboSite[]) if (underDomain(host, SITE_DOMAIN[site])) return site;
+  return null;
+}
+
+/** https 網址是三個來源站的哪一個 */
+export function siteOfUrl(url: string): FsboSite | null {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" ? siteOfHost(u.hostname) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 這一筆是哪個站的（畫面上的「開 591／開 樂屋網」用）；認不出來當 591（舊資料全是 591） */
+export const siteLabelOfUrl = (url: string): string => FSBO_SITE_LABEL[siteOfUrl(url) ?? "591"];
+
+export type ListingLink ={ site: FsboSite; id: string; url: string; key: string };
+
 /**
- * 卡片照片的網址：只收 591 自己網域的圖（擋掉追蹤像素、data: 佔位圖、別站的圖）。
- * 591 列表是延遲載入，真正的圖常在 data-src／data-original，src 是佔位圖 —— 呼叫端要依序試。
+ * 是不是三個站的「單一出售物件頁」連結；是就回站別、編號、乾淨網址、去重 key（`591:…`／`rakuya:…`／`housefun:…`）。
+ *
+ * - 591：見 parse591Link。
+ * - 樂屋網：`/sell_item/info?ehid=<英數代碼>`（出租是 rent_item，不收）。
+ * - 好房網：`buy.` 站、路徑有 `/house/<數字>`。
+ *
+ * ⚠️ 樂屋與好房的格式是照已知的網址長相寫的，**還沒拿他真實開的頁面驗過**；
+ *    外掛送來的頁面一筆都沒認到時，後台會把那一頁的連結長相印出來（linkShapes），照那個改這裡。
  */
-export function parse591Image(src: string): string {
+export function parseListingLink(href: string, base: string = BASE): ListingLink | null {
   let u: URL;
   try {
-    u = new URL(src.trim(), BASE);
+    u = new URL((href ?? "").trim(), base);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.toLowerCase();
+  const site = siteOfHost(host);
+  if (site === "591") {
+    const l = parse591Link(u.href);
+    return l ? { site, id: l.id, url: l.url, key: `591:${l.id}` } : null;
+  }
+  if (site === "rakuya") {
+    if (host !== "www.rakuya.com.tw" && host !== "rakuya.com.tw" && host !== "m.rakuya.com.tw") return null;
+    if (!/^\/sell_item\/info\/?$/i.test(u.pathname)) return null;
+    const id = (u.searchParams.get("ehid") ?? "").toLowerCase();
+    if (!/^[0-9a-z]{6,24}$/.test(id)) return null;
+    return { site, id, url: `https://www.rakuya.com.tw/sell_item/info?ehid=${id}`, key: `rakuya:${id}` };
+  }
+  if (site === "housefun") {
+    if (host !== "buy.housefun.com.tw") return null;
+    const seg = u.pathname.split("/").filter(Boolean);
+    const at = seg.findIndex((s) => s.toLowerCase() === "house");
+    const id = at >= 0 ? (seg[at + 1] ?? "").replace(/[.]html?$/i, "") : "";
+    if (!/^[0-9]{5,10}$/.test(id)) return null;
+    return { site, id, url: `https://${host}${u.pathname}`, key: `housefun:${id}` };
+  }
+  return null;
+}
+
+/**
+ * 卡片照片的網址：只收三個來源站自己網域的圖（擋掉追蹤像素、data: 佔位圖、別站的圖）。
+ * 列表是延遲載入，真正的圖常在 data-src／data-original，src 是佔位圖 —— 呼叫端要依序試。
+ */
+export function parseListingImage(src: string, base: string = BASE): string {
+  let u: URL;
+  try {
+    u = new URL((src ?? "").trim(), base);
   } catch {
     return "";
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return "";
   const host = u.hostname.toLowerCase();
-  if (host !== "591.com.tw" && !host.endsWith(".591.com.tw")) return "";
+  if (!siteOfHost(host)) return "";
   if (!/[.](jpe?g|png|webp)(?:$|[!?@_])/i.test(u.pathname + u.search)) return "";
   const out = `https://${host}${u.pathname}${u.search}`;
   return out.length <= 500 ? out : "";
+}
+
+/** 只收 591 圖床的那一版（check 腳本與舊呼叫端在用） */
+export function parse591Image(src: string): string {
+  const out = parseListingImage(src);
+  return out && siteOfUrl(out) === "591" ? out : "";
 }
 
 // ---------------------------------------------------------------- 欄位
@@ -195,6 +279,14 @@ export type DetailRowLike = {
 
 export type FsboDetail = FsboParsed & { phone: string };
 
+/** 整頁文字裡屋主的電話：優先帶「轉」分機的（591 的轉接號碼），沒有才拿第一支手機；不拿市話（頁尾有客服電話） */
+export function pickPagePhone(fullText: string): string {
+  const t = (fullText ?? "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const relay = t.match(/(?<!\d)09\d{2}[\s-]?\d{3}[\s-]?\d{3}\s*轉\s*\d{3,10}/);
+  const anyMobile = t.match(/(?<!\d)09\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)/);
+  return relay ? extractPhone(relay[0]) : anyMobile ? extractPhone(anyMobile[0]) : "";
+}
+
 /**
  * 物件頁解析結果 → 這裡的一筆。電話從整頁文字撈（優先拿帶「轉」分機的那支＝591 給屋主的轉接號碼；
  * 沒有才拿第一支手機；**不拿市話** —— 頁尾有 591 客服電話）。
@@ -263,16 +355,16 @@ function tidyLines(text: string): string[] {
     .filter(Boolean);
 }
 
-type Draft = { id: string; url: string; anchorTexts: string[]; body: string[]; image: string };
+type Draft = { key: string; url: string; anchorTexts: string[]; body: string[]; image: string };
 
 /** <img> 的屬性 → 照片標記（依序試延遲載入的屬性，最後才是 src）；不是 591 的圖就丟掉 */
-function imgMarker(attrs: string): string {
+function imgMarker(attrs: string, base: string = BASE): string {
   const found = new Map<string, string>();
   for (const m of attrs.matchAll(/([a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
     found.set(m[1].toLowerCase(), m[2] ?? m[3] ?? m[4] ?? "");
   }
   for (const name of IMG_ATTRS) {
-    const url = parse591Image(decodeEntities(found.get(name) ?? ""));
+    const url = parseListingImage(decodeEntities(found.get(name) ?? ""), base);
     if (url) return ` ${IMG_OPEN}${url}${IMG_CLOSE} `;
   }
   return " ";
@@ -287,7 +379,7 @@ function finish(d: Draft): FsboParsed {
   const anchorLines = d.anchorTexts.map((a) => tidyLines(a)[0] ?? "").filter((l) => l.length >= 2);
   const title = cut(stripPhones(anchorLines.sort((a, b) => b.length - a.length)[0] ?? uniq[0] ?? ""), 120);
   return {
-    key: `591:${d.id}`,
+    key: d.key,
     url: d.url,
     title,
     priceWan: findPriceWan(summary),
@@ -301,9 +393,9 @@ function finish(d: Draft): FsboParsed {
  * 物件頁整頁複製的 html 裡挑一張照片：591 圖床上、路徑帶 house 的第一張（物件照片都在 /house/ 底下）；
  * 沒有帶 house 的就不拿 —— 頁面上還有 logo、廣告、推薦物件的圖，拿錯比沒有糟。
  */
-export function pickDetailImage(html: string): string {
+export function pickDetailImage(html: string, base: string = BASE): string {
   for (const m of (html ?? "").matchAll(/<img\b([^>]*)>/gi)) {
-    const marker = imgMarker(m[1]);
+    const marker = imgMarker(m[1], base);
     const url = marker.trim().slice(1, -1);
     if (url && /\/house\//i.test(url)) return url;
   }
@@ -311,15 +403,15 @@ export function pickDetailImage(html: string): string {
 }
 
 /** 剪貼簿的 text/html → 物件清單。同一個編號出現很多次（圖片連結、標題連結）併成一筆。 */
-export function parseFsboHtml(html: string): FsboParsed[] {
+export function parseFsboHtml(html: string, base: string = BASE): FsboParsed[] {
   let s = (html ?? "").replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ");
   s = s.replace(/<a\b([^>]*)>/gi, (_, attrs: string) => {
     const m = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
-    const link = m ? parse591Link(decodeEntities(m[1] ?? m[2] ?? m[3] ?? "")) : null;
-    return link ? `${OPEN}${link.id}${SEP}${link.url}${SEP}` : "";
+    const link = m ? parseListingLink(decodeEntities(m[1] ?? m[2] ?? m[3] ?? ""), base) : null;
+    return link ? `${OPEN}${link.key}${SEP}${link.url}${SEP}` : "";
   });
   s = s.replace(/<\/a\s*>/gi, CLOSE);
-  s = s.replace(/<img\b([^>]*)>/gi, (_, attrs: string) => imgMarker(attrs));
+  s = s.replace(/<img\b([^>]*)>/gi, (_, attrs: string) => imgMarker(attrs, base));
   s = s.replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/ul)\b[^>]*>/gi, "\n");
   s = s.replace(/<[^>]+>/g, " ");
   s = decodeEntities(s);
@@ -335,11 +427,11 @@ export function parseFsboHtml(html: string): FsboParsed[] {
       const a = s.indexOf(SEP, i);
       const b = a < 0 ? -1 : s.indexOf(SEP, a + 1);
       if (a < 0 || b < 0) break;
-      const id = s.slice(i + 1, a);
+      const key = s.slice(i + 1, a);
       const url = s.slice(a + 1, b);
-      if (!cur || cur.id !== id) {
-        cur = drafts.get(id) ?? { id, url, anchorTexts: [], body: [], image: "" };
-        drafts.set(id, cur);
+      if (!cur || cur.key !== key) {
+        cur = drafts.get(key) ?? { key, url, anchorTexts: [], body: [], image: "" };
+        drafts.set(key, cur);
       }
       anchorBuf = "";
       i = b + 1;
@@ -376,11 +468,11 @@ export function parseFsboPlain(text: string): FsboParsed[] {
   for (const line of (text ?? "").split(/\r?\n/)) {
     const urls = line.match(/https?:\/\/[^\s"'<>）)]+/gi) ?? [];
     for (const raw of urls) {
-      const link = parse591Link(raw);
-      if (!link || out.has(`591:${link.id}`)) continue;
+      const link = parseListingLink(raw);
+      if (!link || out.has(link.key)) continue;
       const rest = line.replace(/https?:\/\/[^\s"'<>）)]+/gi, " ").replace(/\s+/g, " ").trim();
-      out.set(`591:${link.id}`, {
-        key: `591:${link.id}`,
+      out.set(link.key, {
+        key: link.key,
         url: link.url,
         title: cut(rest, 120),
         priceWan: findPriceWan(rest),
@@ -391,6 +483,91 @@ export function parseFsboPlain(text: string): FsboParsed[] {
     }
   }
   return [...out.values()];
+}
+
+// ---------------------------------------------------------------- 外掛「送進後台」送來的一頁
+
+/**
+ * 外掛在他**自己開著的那一頁**上按一下送來的內容（tools/post591-extension/fsbo-capture.js）。
+ * 等同他手動 Ctrl+A、Ctrl+C：外掛不翻頁、不點「顯示電話」、不另外打那個站任何一次。
+ */
+export type FsboCapture = {
+  /** 那一頁的網址 */
+  url: string;
+  /** document.title */
+  title: string;
+  /** document.body.innerText */
+  text: string;
+  /** document.body 的 html（去掉 script／style） */
+  html: string;
+  ogTitle: string;
+  ogDesc: string;
+  ogImage: string;
+};
+
+const SITE_WORDS = "591|樂屋網|好房網|房屋交易|HouseFun|rakuya";
+const TITLE_TAIL = new RegExp(`\\s*[-|｜–—_]\\s*[^-|｜–—_]*(?:${SITE_WORDS})[^-|｜–—_]*$`, "i");
+
+/** 頁面標題去掉結尾的站名（「○○透天 - 樂屋網」→「○○透天」） */
+export function cleanPageTitle(title: string): string {
+  let t = (title ?? "").replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 3 && TITLE_TAIL.test(t); i += 1) t = t.replace(TITLE_TAIL, "").trim();
+  return t;
+}
+
+const LABELED_PRICE = /(?:總價|售價|開價)[^\d\n]{0,12}(\d[\d,]*(?:\.\d+)?)\s*萬/;
+const LABELED_PING = /(?:總建坪|建坪|權狀坪數|登記坪數|總坪數|坪數)[^\d\n]{0,12}(\d+(?:\.\d+)?)\s*坪/;
+
+/**
+ * 外掛送來的是「單一物件頁」→ 這裡的一筆。編號從網址來（比從文字裡找可靠）。
+ * 開價／坪數的順位：591 專用解析（row）＞ 頁面的 og 標題與描述 ＞ 內文裡有「總價」「建坪」字樣的那一個。
+ * **不拿內文裡第一個「○○萬」** —— 頁面上還有推薦物件、貸款試算，拿錯比沒有糟。
+ */
+export function captureToDetail(link: ListingLink, cap: FsboCapture, row: DetailRowLike | null): FsboDetail {
+  const base = detailToFsbo(link.id, row, cap.text);
+  const og = `${cap.ogTitle} ${cap.ogDesc}`;
+  const num = (m: RegExpMatchArray | null) => {
+    const n = m ? Number(m[1].replace(/,/g, "")) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const ogImage = parseListingImage(cap.ogImage, cap.url);
+  return {
+    key: link.key,
+    url: link.url,
+    title: base.title || cut(stripPhones(cleanPageTitle(cap.ogTitle || cap.title)), 120),
+    priceWan: base.priceWan ?? findPriceWan(og) ?? num(cap.text.match(LABELED_PRICE)),
+    ping: base.ping ?? findPing(og) ?? num(cap.text.match(LABELED_PING)),
+    summary: base.summary || cut(stripPhones(cap.ogDesc.replace(/\s+/g, " ").trim()), 500),
+    image: (link.site === "591" ? pickDetailImage(cap.html, cap.url) : "") || ogImage,
+    phone: base.phone,
+  };
+}
+
+/**
+ * 那一頁上「同一個站」的連結長相（數字換成 N、英數代碼換成 X），由多到少取前幾個。
+ * 一筆物件都沒認到的時候印給他看 —— 他把這幾行貼給我，就知道 parseListingLink 該怎麼改。
+ */
+export function linkShapes(html: string, base: string, max = 6): string[] {
+  const site = siteOfUrl(base);
+  if (!site) return [];
+  const count = new Map<string, number>();
+  for (const m of (html ?? "").matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    let u: URL;
+    try {
+      u = new URL(decodeEntities(m[1] ?? m[2] ?? ""), base);
+    } catch {
+      continue;
+    }
+    if (siteOfHost(u.hostname) !== site) continue;
+    const path = u.pathname.replace(/\d{4,}/g, "N");
+    const query = [...u.searchParams.keys()].slice(0, 3).join("&");
+    const shape = `${u.hostname}${path}${query ? `?${query}` : ""}`.slice(0, 90);
+    count.set(shape, (count.get(shape) ?? 0) + 1);
+  }
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, max)
+    .map(([shape, n]) => `${shape} ×${n}`);
 }
 
 /** 貼上事件的入口：有 html 就用 html（才有連結），不然退純文字 */

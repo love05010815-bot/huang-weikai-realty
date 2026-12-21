@@ -21,6 +21,13 @@ import {
   parseFsboPaste,
   parseFsboPlain,
   tabOf,
+  captureToDetail,
+  cleanPageTitle,
+  linkShapes,
+  parseListingImage,
+  parseListingLink,
+  siteLabelOfUrl,
+  siteOfUrl,
 } from "../src/lib/fsbo-text.ts";
 
 let n = 0;
@@ -219,6 +226,97 @@ t("分頁：open → 還沒人聯繫、contacting → 有人在聯繫、其餘 �
   assert.equal(tabOf("open"), "open");
   assert.equal(tabOf("contacting"), "contacting");
   for (const s of ["signed", "refused", "agent", "gone"]) assert.equal(tabOf(s), "done");
+});
+
+// ---------------------------------------------------------------- 三個來源站＋外掛送來的頁面（2026-12-21）
+// ⚠️ 樂屋網、好房網的網址與頁面都是照已知長相組的假資料，不是真實頁面。
+
+t("連結：樂屋網 sell_item/info?ehid=、好房網 /house/<數字> 收；出租、店家頁、別站不收", () => {
+  const r = parseListingLink("https://www.rakuya.com.tw/sell_item/info?ehid=0A1b2c3d4e5f&from=list");
+  assert.deepEqual(r, { site: "rakuya", id: "0a1b2c3d4e5f", url: "https://www.rakuya.com.tw/sell_item/info?ehid=0a1b2c3d4e5f", key: "rakuya:0a1b2c3d4e5f" });
+  assert.equal(parseListingLink("/sell_item/info?ehid=0a1b2c3d4e5f", "https://www.rakuya.com.tw/sell/result?zipcode=433")?.key, "rakuya:0a1b2c3d4e5f");
+  assert.equal(parseListingLink("https://www.rakuya.com.tw/rent_item/info?ehid=0a1b2c3d4e5f"), null);
+  assert.equal(parseListingLink("https://www.rakuya.com.tw/store/my/400000"), null);
+  assert.equal(parseListingLink("https://www.rakuya.com.tw/sell/result?zipcode=433"), null);
+  const h = parseListingLink("https://buy.housefun.com.tw/buy/house/7654321?utm=x");
+  assert.deepEqual(h, { site: "housefun", id: "7654321", url: "https://buy.housefun.com.tw/buy/house/7654321", key: "housefun:7654321" });
+  assert.equal(parseListingLink("https://buy.housefun.com.tw/region/%E5%8F%B0%E4%B8%AD%E5%B8%82"), null);
+  assert.equal(parseListingLink("https://news.housefun.com.tw/news/article/1234567"), null);
+  assert.equal(parseListingLink("https://sale.591.com.tw/home/house/detail/2/20000041.html")?.key, "591:20000041");
+  assert.equal(parseListingLink("https://market.591.com.tw/1234567"), null);
+  assert.equal(parseListingLink("https://www.sinyi.com.tw/buy/house/7654321"), null);
+  assert.equal(parseListingLink("javascript:void(0)"), null);
+});
+
+t("站別：網址 → 591／樂屋網／好房網；照片只收三個站自己網域的圖", () => {
+  assert.equal(siteOfUrl("https://sale.591.com.tw/"), "591");
+  assert.equal(siteOfUrl("https://www.rakuya.com.tw/sell/result"), "rakuya");
+  assert.equal(siteOfUrl("https://buy.housefun.com.tw/"), "housefun");
+  assert.equal(siteOfUrl("http://www.rakuya.com.tw/"), null);
+  assert.equal(siteOfUrl("https://rakuya.com.tw.evil.example/"), null);
+  assert.equal(siteLabelOfUrl("https://www.rakuya.com.tw/sell_item/info?ehid=0a1b2c3d4e5f"), "樂屋網");
+  assert.equal(siteLabelOfUrl("not a url"), "591");
+  assert.equal(parseListingImage("https://img.rakuya.com.tw/r1/n100/a/b.jpg"), "https://img.rakuya.com.tw/r1/n100/a/b.jpg");
+  assert.equal(parseListingImage("/photo/a.webp", "https://buy.housefun.com.tw/buy/house/7654321"), "https://buy.housefun.com.tw/photo/a.webp");
+  assert.equal(parseListingImage("https://cdn.example.com/a.jpg"), "");
+  assert.equal(parse591Image("https://img.rakuya.com.tw/r1/a.jpg"), "");
+});
+
+t("外掛送來的列表頁：相對連結照那一頁的網址補齊，樂屋的卡片一張一筆、照片跟著", () => {
+  const page = "https://www.rakuya.com.tw/sell/result?zipcode=433";
+  const html =
+    '<div><a href="/sell_item/info?ehid=aaaa11112222"><img data-src="//img.rakuya.com.tw/r1/a.jpg"></a>' +
+    '<a href="/sell_item/info?ehid=aaaa11112222">屋主自售 測試路透天</a><p>1,280 萬</p><p>42.5坪</p></div>' +
+    '<div><a href="/sell_item/info?ehid=bbbb33334444">測試街電梯三房</a><p>980萬 31坪 來電 0900-000-456</p></div>' +
+    '<a href="/store/my/400000">某某房屋</a>';
+  const list = parseFsboHtml(html, page);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].key, "rakuya:aaaa11112222");
+  assert.equal(list[0].title, "屋主自售 測試路透天");
+  assert.equal(list[0].priceWan, 1280);
+  assert.equal(list[0].ping, 42.5);
+  assert.equal(list[0].image, "https://img.rakuya.com.tw/r1/a.jpg");
+  assert.equal(list[1].priceWan, 980);
+  assert.ok(!/0900/.test(list[1].summary), "摘要不准留電話");
+});
+
+t("外掛送來的物件頁：編號從網址來；開價坪數先看 og、再看有「總價」字樣的；不拿內文第一個「萬」", () => {
+  const link = parseListingLink("https://buy.housefun.com.tw/buy/house/7654321");
+  const cap = {
+    url: "https://buy.housefun.com.tw/buy/house/7654321",
+    title: "測試路邊間透天 - 好房網買屋",
+    text: "推薦物件 588 萬\n測試路邊間透天\n總價 1,680 萬\n建坪 45.2 坪\n聯絡屋主 0900-000-789\n客服 02-5572-2000",
+    html: '<img src="https://buy.housefun.com.tw/logo.png">',
+    ogTitle: "",
+    ogDesc: "沙鹿區 透天 四房",
+    ogImage: "https://pic.housefun.com.tw/photo/7654321/a.jpg",
+  };
+  const d = captureToDetail(link, cap, null);
+  assert.equal(d.key, "housefun:7654321");
+  assert.equal(d.title, "測試路邊間透天");
+  assert.equal(d.priceWan, 1680);
+  assert.equal(d.ping, 45.2);
+  assert.equal(d.summary, "沙鹿區 透天 四房");
+  assert.equal(d.image, "https://pic.housefun.com.tw/photo/7654321/a.jpg");
+  assert.equal(d.phone, "0900-000-789");
+  // og 裡有價錢就用 og 的
+  assert.equal(captureToDetail(link, { ...cap, ogTitle: "測試路透天 1,700萬 | 好房網" }, null).priceWan, 1700);
+  // 什麼都沒有：不亂猜
+  const bare = captureToDetail(link, { ...cap, text: "推薦物件 588 萬", ogDesc: "", ogImage: "https://cdn.example.com/a.jpg" }, null);
+  assert.equal(bare.priceWan, null);
+  assert.equal(bare.image, "");
+  assert.equal(cleanPageTitle("海線三房｜沙鹿區｜591房屋交易網"), "海線三房｜沙鹿區");
+  assert.equal(cleanPageTitle("單純的標題"), "單純的標題");
+});
+
+t("一筆都沒認到：印出那一頁同站連結的長相，給人看了能改規則", () => {
+  const html =
+    '<a href="/object/detail/12345678">a</a><a href="/object/detail/87654321">b</a>' +
+    '<a href="https://www.rakuya.com.tw/sell/result?zipcode=433&page=2">下一頁</a><a href="https://example.com/x/99999">別站</a>';
+  const shapes = linkShapes(html, "https://www.rakuya.com.tw/sell/result?zipcode=433");
+  assert.equal(shapes[0], "www.rakuya.com.tw/object/detail/N ×2");
+  assert.equal(shapes.length, 2);
+  assert.deepEqual(linkShapes(html, "https://example.com/"), []);
 });
 
 console.log(`\ncheck:fsbo 全過（${n} 項）`);
