@@ -1,0 +1,114 @@
+/* /admin/photo-fix 的樣式。顏色一律 var(--adm-*)，不寫死色碼
+ * （例外：疊在照片上的標籤用半透明黑底白字，照片上不分明暗主題）。 */
+
+.page { padding: 24px 18px 56px; }
+.head { margin-bottom: 16px; }
+.h1 { display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.lede { color: var(--adm-text-mute); font-size: 14px; margin: 0; line-height: 1.7; max-width: 760px; }
+.lede b { color: var(--adm-text-sub); }
+
+.wrap { max-width: 980px; color: var(--adm-text); }
+.card {
+  background: var(--adm-card);
+  border: 1px solid var(--adm-card-border);
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+.h2 { font-size: 18px; margin: 0 0 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.step {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--adm-brand-deep); color: #fff; font-size: 14px; font-weight: 700;
+}
+.count { font-size: 13px; font-weight: 400; color: var(--adm-text-mute); }
+
+.optLabel { font-size: 13px; color: var(--adm-text-sub); margin-bottom: 6px; }
+.segRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.segRow .seg { flex: 1 1 200px; }
+.segRowTight { display: flex; gap: 6px; }
+.segRowTight .seg { min-width: 68px; }
+.seg {
+  min-height: 40px; padding: 0 12px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px;
+  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub);
+}
+.seg:hover { border-color: var(--adm-brand); color: var(--adm-text); }
+.segOn, .segOn:hover { background: var(--adm-brand-deep); border-color: var(--adm-brand-deep); color: #fff; font-weight: 700; }
+
+.checkRow { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; cursor: pointer; }
+.check { width: 20px; height: 20px; margin: 0; accent-color: var(--adm-brand-deep); cursor: pointer; }
+
+.btnRow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: stretch; }
+.primary {
+  flex: 1 1 240px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 18px; border: none; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 16px; font-weight: 700; background: var(--adm-brand-deep); color: #fff;
+}
+.primary:hover { background: var(--adm-brand-deeper); }
+.primarySm {
+  min-height: 40px; padding: 0 14px; border: none; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 14px; font-weight: 700; background: var(--adm-brand-deep); color: #fff; white-space: nowrap;
+}
+.primarySm:hover:not(:disabled) { background: var(--adm-brand-deeper); }
+.primarySm:disabled { opacity: 0.5; cursor: default; }
+.ghost, .ghostLink {
+  min-height: 40px; padding: 0 14px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 14px;
+  border: 1px solid var(--adm-card-border-strong); background: transparent; color: var(--adm-text-sub); white-space: nowrap;
+}
+.ghostLink { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; text-decoration: none; }
+.ghost:hover:not(:disabled), .ghostLink:hover { border-color: var(--adm-brand); color: var(--adm-text); }
+.ghost:disabled { opacity: 0.5; cursor: default; }
+
+.steps { margin: 16px 0 0; padding-left: 22px; font-size: 14px; line-height: 1.9; color: var(--adm-text-sub); }
+.steps b { color: var(--adm-text); }
+.tip {
+  font-size: 14px; line-height: 1.8; margin: 14px 0 0; padding: 10px 12px; border-radius: 10px;
+  background: rgba(var(--adm-brand-rgb), 0.08); border: 1px solid rgba(var(--adm-brand-rgb), 0.3); color: var(--adm-text-sub);
+}
+.tip b { color: var(--adm-text); }
+.hint { color: var(--adm-text-mute); font-size: 13px; line-height: 1.7; margin: 14px 0 0; }
+.hint b { color: var(--adm-text-sub); }
+.note {
+  font-size: 13px; line-height: 1.6; margin: 10px 0 0; padding: 8px 10px; border-radius: 8px;
+  background: rgba(var(--adm-warn-rgb), 0.14); color: var(--adm-warn); border: 1px solid rgba(var(--adm-warn-rgb), 0.35);
+}
+.details { margin-top: 14px; font-size: 14px; }
+.details summary { cursor: pointer; color: var(--adm-brand-soft); }
+.prompt {
+  box-sizing: border-box; display: block; width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 8px; resize: vertical;
+  border: 1px solid var(--adm-card-border-strong); background: var(--adm-input); color: var(--adm-text);
+  font: inherit; font-size: 13px; line-height: 1.7;
+}
+
+/* ---- 調亮 ---- */
+.drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 140px; padding: 18px; border-radius: 12px; cursor: pointer; text-align: center;
+  border: 2px dashed var(--adm-card-border-strong); color: var(--adm-text-sub);
+}
+.drop:hover, .dropOver { border-color: var(--adm-brand); background: rgba(var(--adm-brand-rgb), 0.06); color: var(--adm-text); }
+.fileInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dropMain { font-size: 16px; font-weight: 700; }
+.dropSub { font-size: 13px; color: var(--adm-text-mute); }
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.toolbarRight { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.status { font-size: 13px; color: var(--adm-text-mute); }
+
+.grid { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.tile { position: relative; border: 1px solid var(--adm-card-border); border-radius: 12px; padding: 8px; min-width: 0; }
+.thumbBox { position: relative; border-radius: 8px; overflow: hidden; background: var(--adm-bg-soft); aspect-ratio: 4 / 3; }
+.thumb { display: block; width: 100%; height: 100%; object-fit: contain; }
+.badge {
+  position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+  background: rgba(0, 0, 0, 0.62); color: #fff;
+}
+.badgeOn { background: var(--adm-brand-deep); }
+.tileName { font-size: 12px; color: var(--adm-text-mute); margin: 6px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 26px; }
+.tileBtns { display: flex; gap: 8px; }
+.tileBtns > * { flex: 1 1 0; touch-action: none; user-select: none; }
+.rowError { font-size: 13px; line-height: 1.6; margin: 0; color: var(--adm-danger); }
+.removeBtn {
+  position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 18px; line-height: 1;
+}
+.removeBtn:hover { background: rgba(0, 0, 0, 0.8); }

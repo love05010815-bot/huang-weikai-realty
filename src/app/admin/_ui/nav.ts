@@ -89,6 +89,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       // 一版廣告 → 交給 Chrome 外掛（tools/fb-group-poster）用粉專身分逐一發到勾好的 FB 社團（預設替他按發佈）。純前端＋IndexedDB，不進資料庫。
       // 2026-10-13 他把後台名稱從「社團廣告發佈」改成「FB社團廣告助手」（跟外掛同名）。網址 /admin/fb 不動。
       { href: "/admin/fb", label: "FB社團廣告助手", icon: "megaphone" },
+      // 房屋照片：調亮在瀏覽器直接算（可多張）；去雜物出固定指令給他貼進自己的 ChatGPT（2026-12-21 他選免費路線）。純前端、照片不上傳。
+      { href: "/admin/photo-fix", label: "照片美化", icon: "image" },
     ],
   },
   {
