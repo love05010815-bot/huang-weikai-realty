@@ -69,6 +69,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       // 每成交一件記一筆（金額／服務費／點數／業績＋買賣雙方資料），統計分頁自動算每月每年件數與金額。表 deal_record。
       { href: "/admin/deals", label: "成交紀錄", icon: "money" },
+      // 成交後發粉專：打一段敘述 → 固定指令貼進他自己的 ChatGPT 拿 FB 文案；傳合照 → 瀏覽器畫 1080 正方形海報（只印區域／社區名／成交年月）。2026-12-21 上線當天他說「改在後台成交紀錄下面」，從「廣告助手」組搬過來。純前端、合照不上傳。
+      { href: "/admin/deal-post", label: "成交文", icon: "celebrate" },
     ],
   },
   {
@@ -91,8 +93,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: "/admin/fb", label: "FB社團廣告助手", icon: "megaphone" },
       // 房屋照片：調亮在瀏覽器直接算（可多張）；去雜物出固定指令給他貼進自己的 ChatGPT（2026-12-21 他選免費路線）。純前端、照片不上傳。
       { href: "/admin/photo-fix", label: "照片美化", icon: "image" },
-      // 成交後發粉專：打一段敘述 → 固定指令貼進他自己的 ChatGPT 拿 FB 文案；傳合照 → 瀏覽器畫 1080 正方形海報（只印區域／社區名／成交年月）。純前端、合照不上傳。
-      { href: "/admin/deal-post", label: "成交文", icon: "celebrate" },
     ],
   },
   {
