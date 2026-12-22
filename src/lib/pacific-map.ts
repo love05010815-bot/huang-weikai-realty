@@ -175,8 +175,10 @@ export function sanitizeDetail(raw: unknown): PacificDetail | null {
     pubStallArea: pos(r.pubStallArea),
     landArea: pos(r.landArea),
     pubFacilityRange: pos(r.pubFacilityRange),
-    // 官網：1 有車位、2 無車位；其他值當「沒講」
-    hasStall: hasStallRaw === 1 ? true : hasStallRaw === 2 ? false : null,
+    // 官網：1 有車位、2 無車位；其他值當「沒講」。
+    // 🔴 車位登記在公設裡的（產權車位 0 坪、公設車位有坪數）官網這格會寫 2「無車位」——2026-12-22 他貼 5p8Gg6RY
+    //    （九川社區…三房平車，公設車位 8.55 坪、車位編號 B1-7）文案卻印「無車位」。車位坪數有值就是有車位，不看那個旗標。
+    hasStall: hasStallRaw === 1 || pos(r.ownerStallArea) !== null || pos(r.pubStallArea) !== null ? true : hasStallRaw === 2 ? false : null,
     stallTypeName: str(r.stallTypeName),
     floor: str(r.onWhichFloor),
     totalFloor: pos(r.buildingAboveFloor),
@@ -285,7 +287,7 @@ export function detailFromShareItem(it: PrimShareItem, raw: Record<string, unkno
     ownerStallArea: prvStall,
     pubStallArea: pos(raw.pub_parking_space),
     landArea: pos(raw.land_ping),
-    hasStall: prvStall !== null || (stalls !== null && stalls > 0) ? true : stalls === 0 ? false : null,
+    hasStall: prvStall !== null || pos(raw.pub_parking_space) !== null || (stalls !== null && stalls > 0) ? true : stalls === 0 ? false : null,
     floor: floorN !== null ? String(Math.trunc(floorN)) : "",
     totalFloor: pos(raw.up_floors),
     maxFloor: floorTo !== null && floorTo > 0 ? String(Math.trunc(floorTo)) : "",

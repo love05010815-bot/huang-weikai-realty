@@ -101,8 +101,9 @@ eq("🔴 sanitize：個資一個都不在", JSON.stringify(d).includes("王小�
 eq("sanitize：沒有 saleID → null", sanitizeDetail({ objectName: "x" }), null);
 eq("🔴 sanitize：P 編號（別墅／透天）不再被擋", sanitizeDetail({ ...RAW, saleID: "P0000309" })?.saleId, "P0000309");
 eq("sanitize：null → null", sanitizeDetail(null), null);
-eq("sanitize：hasStall 2 → false", sanitizeDetail({ ...RAW, hasStall: 2 }).hasStall, false);
-eq("sanitize：hasStall null → null（沒講）", sanitizeDetail({ ...RAW, hasStall: null }).hasStall, null);
+eq("sanitize：hasStall 2 → false", sanitizeDetail({ ...RAW, hasStall: 2, ownerStallArea: 0, pubStallArea: 0 }).hasStall, false);
+eq("sanitize：hasStall 2 但公設車位有坪數 → 有車位", sanitizeDetail({ ...RAW, hasStall: 2, ownerStallArea: 0, pubStallArea: 8.55 }).hasStall, true);
+eq("sanitize：hasStall null → null（沒講）", sanitizeDetail({ ...RAW, hasStall: null, ownerStallArea: 0, pubStallArea: 0 }).hasStall, null);
 /* 2026-11-04 起售／租看 hasSellAndRent（沒這欄看字首），「沒售價」只是沒開價，不再當出租 */
 eq("sanitize：沒售價不再當出租（S 編號＝買賣，只是沒開價）", [sanitizeDetail({ ...RAW, sellTotalPrice: 0 }).isRent, sanitizeDetail({ ...RAW, sellTotalPrice: 0 }).price], [false, null]);
 eq("sanitize：買賣物件 rent／deposit 是 null", [d.rent, d.deposit], [null, null]);
