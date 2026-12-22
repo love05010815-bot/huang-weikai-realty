@@ -119,6 +119,14 @@ t("指令：禁止事項一條都不能少（門牌樓層／客戶姓名／金�
   }
 });
 
+t("指令：emoji 是「一定要」不是「可以」，兩個版本都有下限", () => {
+  const p = buildPrompt(base, owner);
+  assert.ok(p.includes("一定要用 emoji"));
+  assert.ok(p.includes("每一段的開頭都要有一個 emoji"));
+  assert.ok(p.includes("8 到 14 個") && p.includes("5 到 8 個"));
+  assert.ok(!p.includes("可以放一個 emoji"));
+});
+
 t("指令：聯絡方式勾了才有電話與 LINE", () => {
   const on = buildPrompt({ ...base, withContact: true }, owner);
   assert.ok(on.includes("0900-000-000") && on.includes("@test"));
