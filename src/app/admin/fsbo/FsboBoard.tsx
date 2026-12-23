@@ -30,6 +30,7 @@ import {
   detailToFsbo,
   linkShapes,
   parseFsboHtml,
+  agentListingReason,
   parseFsboPaste,
   parseListingLink,
   pickDetailImage,
@@ -183,13 +184,26 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
     };
   }
 
-  async function ingestList(parsed: FsboParsed[]): Promise<Msg> {
+  async function ingestList(all: FsboParsed[]): Promise<Msg> {
+    // 仲介刊登的不收（12/23：他在「全部物件」的列表按了按鈕，仲介物件全進來）
+    const parsed = all.filter((p) => !agentListingReason(p));
+    const skipped = all.length - parsed.length;
+    const skipNote = skipped > 0 ? `略過 ${skipped} 筆仲介刊登。` : "";
+    if (parsed.length === 0) {
+      return {
+        tone: "bad",
+        text: `這一頁讀到 ${all.length} 筆，全部是仲介刊登，一筆都沒收。請先在網站上把篩選切到「屋主」（屋主刊登／屋主自售）那一頁，再按一次。`,
+      };
+    }
     const r = await importFsboAction(parsed);
     if (!r.ok) return { tone: "bad", text: r.error ?? "寫入失敗" };
     if ((r.added ?? 0) > 0) setTab("open");
     return {
       tone: "ok",
-      text: `讀到 ${parsed.length} 筆：新增 ${r.added ?? 0} 筆、${r.seen ?? 0} 筆之前就有了。${(r.added ?? 0) > 0 ? "新的排在「還沒人聯繫」最上面。" : ""}`,
+      text:
+        `讀到 ${all.length} 筆：新增 ${r.added ?? 0} 筆、${r.seen ?? 0} 筆之前就有了。${skipNote}` +
+        ((r.added ?? 0) > 0 ? "新的排在「還沒人聯繫」最上面。" : "") +
+        (skipped > parsed.length ? "這一頁大多是仲介物件——網站上有「屋主」篩選的話，先切過去再按比較準。" : ""),
     };
   }
 

@@ -28,6 +28,7 @@ import {
   parseListingLink,
   siteLabelOfUrl,
   siteOfUrl,
+  agentListingReason,
 } from "../src/lib/fsbo-text.ts";
 
 let n = 0;
@@ -317,6 +318,30 @@ t("一筆都沒認到：印出那一頁同站連結的長相，給人看了能�
   assert.equal(shapes[0], "www.rakuya.com.tw/object/detail/N ×2");
   assert.equal(shapes.length, 2);
   assert.deepEqual(linkShapes(html, "https://example.com/"), []);
+});
+
+t("列表上的仲介刊登認得出來、屋主的不誤殺（2026-12-23：全部物件的列表按下去，仲介全進來）", () => {
+  const A = (title, summary) => agentListingReason({ title, summary: summary ?? title });
+  // 好房網的仲介卡：有「經紀人員」欄
+  assert.ok(A("測試社區高樓層三房平車", "測試社區高樓層三房平車 ｜ 黃金曝光 ｜ 台中市清水區測試路 ｜ 看地圖 ｜ 54.39 坪 ｜ 3房(室)2廳2衛 ｜ 9/14 樓 ｜ 18小時前刷新 ｜ 永慶不動產 ｜ 經紀人員 ｜ 值班人員 ｜ 單價 ｜ 17.25萬/坪 ｜ 938 萬"));
+  // 好房網另一種卡：只有「坪 / 房 / 品牌」
+  assert.ok(A("AI導覽", "AI導覽 ｜ 沙鹿區 ｜ 測試里全新4房車庫別墅 ｜ 41.68坪 / 4房 / 測試不動產 ｜ 1498 萬"));
+  // 樂屋網的店鋪卡
+  assert.ok(A("測試路大地坪角間別墅", "測試路大地坪角間別墅 ｜ 沙鹿區 ｜ 別墅 ｜ 4房3廳4衛 ｜ 總建 52.96坪 ｜ 2,115 萬 ｜ 優質 ｜ 進入店鋪 ｜ 多衛浴 ｜ 比較 ｜ 立即預約"));
+  // 標題自己就寫了
+  assert.ok(A("專簽-梧棲低總價大透天"));
+  assert.ok(A("市場唯一專任授權-重劃區農地"));
+  assert.ok(A("【房仲小明】輕屋齡2房平車"));
+  // 屋主的：沒記號、或寫了仲介勿擾
+  assert.equal(A("屋主自售 透天 4 房", "屋主自售 透天 4 房 ｜ 沙鹿區 ｜ 屋主 王先生 ｜ 1,288 萬"), null);
+  assert.equal(A("自售三房 仲介勿擾", "自售三房 仲介勿擾 ｜ 屋主 陳小姐 ｜ 980 萬"), null);
+  assert.equal(A("誠售 房仲勿擾謝謝"), null);
+  assert.equal(A("誠售 仲介勿電 謝絕仲介"), null);
+  // 摘要黏到下一張卡的店鋪記號：不能算在這一筆頭上
+  assert.equal(
+    A("測試街三房別墅", "測試街三房別墅 ｜ 沙鹿區 ｜ 透天厝 ｜ 3房2廳3衛 ｜ 1,780 萬 ｜ 多衛浴 ｜ 21小時前更新 ｜ 比較 ｜ 立即預約 ｜ 【房仲小明】另一間 ｜ 優質 ｜ 進入店鋪"),
+    null,
+  );
 });
 
 console.log(`\ncheck:fsbo 全過（${n} 項）`);

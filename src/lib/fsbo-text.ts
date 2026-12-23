@@ -570,6 +570,36 @@ export function linkShapes(html: string, base: string, max = 6): string[] {
     .map(([shape, n]) => `${shape} ×${n}`);
 }
 
+// ---------------------------------------------------------------- 仲介刊登不收（2026-12-23）
+
+/** 標題上仲介才會寫的字（專任委託的簡稱、房仲自稱）。「仲介勿擾」是屋主寫的，不在這裡。 */
+const AGENT_TITLE = /專簽|專任|專約|專賣|獨家|一般約|房仲/;
+/** 卡片上的仲介欄位：好房網每張仲介卡都有「經紀人員」、樂屋網的店鋪卡有「進入店鋪」 */
+const AGENT_FIELD = /經紀人員|經紀業|營業員|進入店鋪|加盟店|直營店/;
+/** 好房網卡片的「○○坪 / 3房 / 永慶不動產」那一格，或直接出現的品牌名 */
+const AGENT_BRAND =
+  /\/\s*[^｜/]{2,10}(?:房屋|不動產)\s*(?:｜|$)|(?:永慶|信義|住商|台慶|永義|有巢氏|太平洋|東森|中信|台灣|大家|群義|全國|21世紀)(?:房屋|不動產)/;
+/** 一筆的摘要可能黏到下一張卡或頁尾，只看這一張卡的範圍 */
+const CARD_END = /立即預約|第一頁|找房卡住|正在搜索/;
+
+/**
+ * 列表上的這一筆是不是仲介刊登 —— 是的話回原因（印給他看），不是回 null。
+ * 2026-12-23：他在好房網、樂屋網的「全部物件」列表按了按鈕，57 筆仲介物件全進來。
+ * 列表頁讀進來的一律過這一關；他自己開單一物件頁送進來的不擋（那是他親手挑的）。
+ * 沒有記號的一律放行（寧可多收一筆讓他按「仲介刊登」，不要把屋主的丟掉）。
+ */
+export function agentListingReason(p: { title: string; summary: string }): string | null {
+  const title = p.title ?? "";
+  const tm = title.replace(/(?:仲介|房仲)(?:勿[擾電]|免|請勿)|(?:謝絕|拒絕?|不要|婉拒)(?:仲介|房仲)/g, "").match(AGENT_TITLE);
+  if (tm) return `標題有「${tm[0]}」`;
+  const card = (p.summary ?? "").split(CARD_END)[0].slice(0, 360);
+  const fm = card.match(AGENT_FIELD);
+  if (fm) return `卡片上有「${fm[0]}」`;
+  const bm = card.match(AGENT_BRAND);
+  if (bm) return `卡片上有仲介品牌「${bm[0].replace(/[／/｜\s]/g, "")}」`;
+  return null;
+}
+
 /** 貼上事件的入口：有 html 就用 html（才有連結），不然退純文字 */
 export function parseFsboPaste(html: string, text: string): FsboParsed[] {
   const fromHtml = html ? parseFsboHtml(html) : [];
