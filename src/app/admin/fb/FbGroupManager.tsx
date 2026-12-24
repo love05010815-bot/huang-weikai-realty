@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // 🔴 只 import 純邏輯，不要 import `@/config/fb-tail`：這支會被同事版外掛整包編進去（tools/fb-group-poster/app），
 //    那裡面是黃瑋凱本人的尾段（電話、證號）。他的尾段由 FbAdminManager 用 props 傳進來。
 import { truncatedLinks, withTail } from "@/lib/fb-tail-core";
+import FbSchedule from "./FbSchedule";
 import { idbGet, idbSet } from "./idb";
 import styles from "./fb.module.css";
 
@@ -244,7 +245,7 @@ export default function FbGroupManager({
   licenseHint = "先在最上面貼授權碼、按「儲存並驗證」",
   importApi = ADMIN_IMPORT_API,
 }: FbGroupManagerProps) {
-  const [tab, setTab] = useState<"publish" | "posts" | "groups" | "history" | "delete" | "settings">("publish");
+  const [tab, setTab] = useState<"publish" | "schedule" | "posts" | "groups" | "history" | "delete" | "settings">("publish");
   const [ads, setAds] = useState<Ad[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
@@ -871,33 +872,46 @@ export default function FbGroupManager({
     if (bad.length && !confirm(`固定尾段裡有 ${bad.length} 條連結是截斷的（… 結尾），發出去客戶點不開：\n\n${bad.join("\n")}\n\n到「設定 → 固定尾段」貼完整網址比較好。仍要照發嗎？`))
       return;
 
-    currentAdTitle.current = pubAd.title;
-    currentAdSnippet.current = adSnippetOf(pubAd.text);
-    currentIdentityName.current = pubIdentity.name;
+    const ack = await launchJob(pubAd, pubIdentity, picked);
+    if (ack.ok) {
+      showToast("已交給外掛，正在開第一個社團…到那個分頁操作", "ok");
+    } else {
+      // 同事版沒授權、後台資料格式不對…外掛會講原因；完全沒回話才是外掛沒載好
+      showToast(ack.error || "外掛沒回應。到 chrome://extensions 按那張卡片的 ↻，回來重新整理這頁再試", "bad");
+    }
+  }
+  /**
+   * 把一批（哪篇文案、哪個身分、哪些社團）交給外掛。手動按「開始發佈」和「⏰ 排程」時間到了都走這裡。
+   * unattended＝排程發的：沒有人在旁邊按「發佈」，所以一律自動發佈（不看設定裡那個開關）。
+   */
+  async function launchJob(
+    ad: { title: string; text: string; images: { dataUrl: string }[] },
+    identity: { name: string; kind: "page" | "account" },
+    picked: { id: string; name: string; url: string }[],
+    unattended = false,
+  ): Promise<{ ok: boolean; error?: string }> {
+    currentAdTitle.current = ad.title;
+    currentAdSnippet.current = adSnippetOf(ad.text);
+    currentIdentityName.current = identity.name;
     const payload = {
       v: 1,
-      pageName: pubIdentity.name, // 舊版外掛只認 pageName，留著相容
-      identity: { name: pubIdentity.name, kind: pubIdentity.kind },
+      pageName: identity.name, // 舊版外掛只認 pageName，留著相容
+      identity: { name: identity.name, kind: identity.kind },
       locale: settings.locale,
       dailyLimit: settings.dailyLimit,
-      autoPost: !!settings.autoPost,
+      autoPost: unattended || !!settings.autoPost,
       autoGapSec: Math.max(0, Number(settings.autoGapSec) || 0),
       autoGapMode: settings.autoGapMode === "random" ? "random" : "fixed",
       autoGapMin: Math.max(0, Number(settings.autoGapMin) || 0),
       autoGapMax: Math.max(0, Number(settings.autoGapMax) || 0),
       requirePageIdentity: true,
       // title／snippet 只給背景程式存進「發佈進度」、讓發佈紀錄認得出這批是哪篇文案，不是外掛填表要用的東西
-      ad: { text: finalText, images: pubAd.images.map((im) => im.dataUrl), title: pubAd.title, snippet: currentAdSnippet.current },
+      ad: { text: withTail(ad.text, settings.tailText), images: ad.images.map((im) => im.dataUrl), title: ad.title, snippet: currentAdSnippet.current },
       groups: picked.map((g) => ({ id: g.id, name: g.name, url: g.url })),
     };
     const ack = await askExt("launch", { type: "fbq:launch", payload });
-    if (ack.ok) {
-      setRunning(true);
-      showToast("已交給外掛，正在開第一個社團…到那個分頁操作", "ok");
-    } else {
-      // 同事版沒授權、後台資料格式不對…外掛會講原因；完全沒回話才是外掛沒載好
-      showToast(ack.error || "外掛沒回應。到 chrome://extensions 按那張卡片的 ↻，回來重新整理這頁再試", "bad");
-    }
+    if (ack.ok) setRunning(true);
+    return ack;
   }
   /** 丟訊息給外掛（bridge.js 轉給背景程式）並等它回 fbq:ack；5 秒沒回就當沒裝好 */
   function askExt(action: string, msg: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
@@ -1073,6 +1087,7 @@ export default function FbGroupManager({
 
   const tabs: [typeof tab, string][] = [
     ["publish", "🚀 發佈"],
+    ["schedule", "⏰ 排程"],
     ["posts", "📝 廣告文案"],
     ["groups", "👥 社團清單"],
     ["history", "📜 發佈紀錄"],
@@ -1103,6 +1118,22 @@ export default function FbGroupManager({
             {label}
           </button>
         ))}
+      </div>
+
+      {/* ── 排程 ──（一直掛著、只是不在這個分頁時藏起來：計時器在裡面，卸載了時間到就不會發） */}
+      <div hidden={tab !== "schedule"}>
+        <FbSchedule
+          loaded={loaded}
+          ads={ads}
+          identities={identities}
+          groupsForIdentity={groupsForIdentity}
+          dailyLimit={settings.dailyLimit}
+          extVersion={extVersion}
+          busy={running || delRunning}
+          progress={progress}
+          launchJob={(ad, identity, picked) => launchJob(ad, identity, picked, true)}
+          showToast={showToast}
+        />
       </div>
 
       {/* ── 發佈 ── */}
