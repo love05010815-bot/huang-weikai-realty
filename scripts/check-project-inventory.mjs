@@ -159,6 +159,27 @@ eq("規格那一行", I.specText(it), "39.13 坪・2房2廳1衛・12/15 樓・�
 eq("土地那種沒房數不寫 0房", I.specText(I.toInventoryItem(src({ rooms: 0, halls: 0, baths: 0, floor: "", type: "店面" }), "near")), "30 坪・店面");
 eq("B1 樓層", I.floorLabel("B1/14"), "B1/14 樓");
 
+// ── 沒掛上建案的（2026-12-27：照座標單獨畫）
+{
+  const far = { lat: 24.3001, lng: 120.6001 }; // 離所有假建案都很遠
+  const L = [
+    src({ id: "P1", title: "清水觀止社區最俗前停傳統美墅", type: "透天厝", district: "清水區", price: 1200, ...far }),
+    src({ id: "P2", title: "清水觀止社區邊間美墅", type: "透天厝", district: "清水區", price: 980, lat: far.lat + 0.00001, lng: far.lng }),
+    src({ id: "P3", title: "臨路農地", type: "土地", district: "大甲區", price: 500, lat: 24.35, lng: 120.62 }),
+    src({ id: "P4", title: "沒座標的透天", type: "透天厝", district: "清水區", lat: null, lng: null }),
+    src({ id: "P5", title: "座標打錯的透天", type: "透天厝", district: "清水區", lat: 0, lng: 0 }),
+    src({ id: "P6", title: "聯悅臻高樓層", type: "電梯大樓", district: "梧棲區", ...far }),
+    src({ id: "P7", title: "出租透天", type: "透天厝", district: "清水區", ...far }),
+    src({ id: "p1", title: "重複的 P1", type: "透天厝", district: "清水區", ...far }),
+  ];
+  const groups = I.buildLooseInventory(idx, L);
+  eq("同一個點的兩戶收成一組、便宜的在前；土地自己一組", groups.map((g) => [g.district, g.items.map((x) => x.id)]), [["大甲區", ["P3"]], ["清水區", ["P2", "P1"]]]);
+  eq("沒座標／座標在海線外／標題對得到建案／出租 都不進來", groups.flatMap((g) => g.items.map((x) => x.id)).filter((id) => ["P4", "P5", "P6", "P7"].includes(id)), []);
+  eq("how 標成 loose", groups[0].items[0].how, "loose");
+  eq("總數", I.looseTotal(groups), 3);
+  eq("掛得上建案的那戶仍在建案底下（兩份不重疊）", Object.values(I.buildProjectInventory(idx, L)).flat().map((x) => x.id), ["P6"]);
+}
+
 console.log("");
 if (fails.length) {
   console.log(fails.join("\n"));

@@ -2174,3 +2174,47 @@
   color: #fff;
   transform: translateY(-1px);
 }
+
+/* 📍 2026-12-27 不在建案清單裡的在售物件：清單最底下照行政區收合 ＋ 圖例那顆橘點（地圖上的圓點樣式寫在 LeafletMap 的 inline style） */
+.sideLoose {
+  margin: 2px 0;
+}
+.sideLoose > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.sideLoose > summary:hover {
+  background: #f6f4ef;
+}
+.sideLoose > summary em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.sideDot {
+  justify-self: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e8663d;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.lmDotLegend {
+  flex: none;
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e8663d;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+}

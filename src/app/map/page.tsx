@@ -26,7 +26,7 @@ import { OWNER, SITE_URL } from "@/config/owner";
 import { DISTRICT, PROJECTS, SOURCES, projectStats, AREA_FILTERS } from "@/data/port-projects";
 import { ZONES } from "@/data/port-zones";
 import { getMapListingsByProject } from "@/lib/map-listings";
-import { getProjectInventory } from "@/lib/project-inventory-data";
+import { getMapInventory } from "@/lib/project-inventory-data";
 import { listPublishedReports } from "@/lib/project-reports";
 import ProjectExplorer from "./ProjectExplorer";
 import styles from "./Map.module.css";
@@ -247,7 +247,8 @@ export default async function MapPage() {
   const byProject = await getMapListingsByProject();
   // 📄 哪些建案有已發佈的社區銷售報告書（/map/report/<id>）：詳情面板會多一顆入口。讀不到就空陣列。
   const reportIds = (await listPublishedReports()).map((r) => r.projectId);
-  const inventory = await getProjectInventory(byProject);
+  // 2026-12-27：掛不上建案的在售物件（透天、土地、社區不在總表裡的…）也要上地圖 —— 照官網座標單獨畫成小圓點（loose）。
+  const { byProject: inventory, loose } = await getMapInventory(byProject);
 
   return (
     <main className={styles.page}>
@@ -345,7 +346,7 @@ export default async function MapPage() {
             }點大樓圖示看那個建案目前在售的物件（資料來自太平洋房屋官網，每 30 分鐘更新）；有社區銷售報告書的建案，點案名直接開。`}
           </p>
 
-          <ProjectExplorer reports={reportIds} inventory={inventory} />
+          <ProjectExplorer reports={reportIds} inventory={inventory} loose={loose} />
         </div>
       </section>
 

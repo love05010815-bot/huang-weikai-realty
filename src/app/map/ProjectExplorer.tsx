@@ -51,7 +51,7 @@ import { useCompare } from "@/app/_ui/compare/useCompare";
 import { COMPARE_MAX, COMPARE_MIN, compareHref } from "@/lib/map-compare";
 import FavButton from "@/app/_ui/favorites/FavButton";
 import { recordTrail } from "@/app/_ui/favorites/store";
-import type { ProjectInventoryMap } from "@/lib/project-inventory";
+import { looseTotal, priceText, type LooseGroup, type ProjectInventoryMap } from "@/lib/project-inventory";
 import ProjectInventory from "./ProjectInventory";
 import styles from "./Map.module.css";
 
@@ -153,6 +153,7 @@ export type SoloMapListing = ProjectListing & { lat: number; lng: number };
 export default function ProjectExplorer({
   reports = [],
   inventory = {},
+  loose = [],
 }: {
   /** 📄 有已發佈「社區銷售報告書」的建案 id（後台 /admin/reports 發佈的），詳情面板多一顆入口 */
   reports?: string[];
@@ -161,11 +162,19 @@ export default function ProjectExplorer({
    * 2026-10-20 晚上起這是地圖上**唯一**的一套在售物件：詳情面板那一段、清單的「在售 N」、圖釘上的 ★ 都看它。
    */
   inventory?: ProjectInventoryMap;
+  /**
+   * 📍 掛不上任何建案的官網在售物件，照座標分組（2026-12-27 他要的：「未歸類在我設定的區域內的物件也要抓取進去」）。
+   * 地圖上一組一顆橘色小圓點、清單最底下照行政區收合、點了在詳情面板列出那個點上的每一戶。
+   * ⚠️ 不跟著區域篩選臉走（它們沒有 area，篩下去會整批消失）；搜尋框有字時才照標題／行政區濾。
+   */
+  loose?: LooseGroup[];
 }) {
   const hasReport = useMemo(() => new Set(reports), [reports]);
   const [area, setArea] = useState<AreaFilter>("all");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 📍 選到哪一顆小圓點（LooseGroup.key）。跟 selectedId 互斥：選建案就清掉它，反之亦然 */
+  const [looseKey, setLooseKey] = useState<string | null>(null);
 
   const stats = useMemo(() => projectStats(), []);
   /** 🏢 建案 id → 官網在售幾間 */
@@ -256,7 +265,42 @@ export default function ProjectExplorer({
     () => PROJECTS.find((p) => p.id === selectedId) ?? null,
     [selectedId]
   );
-  const onSelect = useCallback((p: Project) => setSelectedId(p.id), []);
+  const onSelect = useCallback((p: Project) => {
+    setLooseKey(null);
+    setSelectedId(p.id);
+  }, []);
+
+  /** 📍 沒掛上建案的物件：搜尋框有字就照標題／行政區濾（建案搜「遠雄」時不要留一地圓點） */
+  const looseShown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return loose;
+    return loose
+      .map((g) => (g.district.toLowerCase().includes(q) ? g : { ...g, items: g.items.filter((it) => it.title.toLowerCase().includes(q)) }))
+      .filter((g) => g.items.length > 0);
+  }, [loose, query]);
+  const looseCount = useMemo(() => looseTotal(loose), [loose]);
+  const solo = useMemo(
+    () =>
+      looseShown.map((g) => ({
+        id: g.key,
+        title: g.items.length > 1 ? `${g.items[0].title} 等 ${g.items.length} 間` : g.items[0].title,
+        lat: g.lat,
+        lng: g.lng,
+        count: g.items.length,
+      })),
+    [looseShown],
+  );
+  const looseByDistrict = useMemo(() => {
+    const m = new Map<string, LooseGroup[]>();
+    for (const g of looseShown) {
+      const k = g.district || "其他";
+      const list = m.get(k);
+      if (list) list.push(g);
+      else m.set(k, [g]);
+    }
+    return [...m.entries()].map(([district, groups]) => ({ district, groups, n: looseTotal(groups) })).sort((a, b) => b.n - a.n);
+  }, [looseShown]);
+  const selectedLoose = useMemo(() => (looseKey ? (loose.find((g) => g.key === looseKey) ?? null) : null), [loose, looseKey]);
 
   /**
    * 🔀 物件比較（2026-09-10 系統擁有者指定）：卡片上「＋ 比較」勾起來、畫面底下浮一條比較列、
@@ -273,8 +317,10 @@ export default function ProjectExplorer({
       const project = PROJECTS.find((p) => p.id === projectId)?.name ?? "";
       for (const l of list) m.set(l.id, { id: l.id, title: l.title, project });
     }
+    // 📍 沒掛上建案的也能勾比較；「建案」那格放行政區
+    for (const g of loose) for (const l of g.items) m.set(l.id, { id: l.id, title: l.title, project: g.district });
     return m;
-  }, [inventory]);
+  }, [inventory, loose]);
   const compareItems = useMemo(
     () => compare.ids.map((id) => listingIndex.get(id)).filter((x): x is CompareItem => x !== undefined),
     [compare.ids, listingIndex],
@@ -305,9 +351,19 @@ export default function ProjectExplorer({
    */
   const detailRef = useRef<HTMLElement>(null);
   const pickFromList = useCallback((p: Project) => {
+    setLooseKey(null);
     setSelectedId(p.id);
     if (typeof window !== "undefined" && window.innerWidth <= 900) {
       // 等 React 把詳情畫出來再捲，不然捲到的是舊的空狀態
+      window.setTimeout(() => detailRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
+    }
+  }, []);
+
+  /** 📍 點小圓點（地圖上或清單裡）：同樣要在手機上捲到詳情，不然像沒反應 */
+  const pickLoose = useCallback((key: string) => {
+    setSelectedId(null);
+    setLooseKey(key);
+    if (typeof window !== "undefined" && window.innerWidth <= 900) {
       window.setTimeout(() => detailRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 0);
     }
   }, []);
@@ -403,7 +459,7 @@ export default function ProjectExplorer({
       <aside className={styles.sideList} aria-label="建案清單">
         <div className={styles.sideHead}>
           <span>{`建案清單 ${rows.length}／${stats.total}`}</span>
-          {invTotal > 0 && <span className={styles.sideMine}>{`在售 ${invTotal} 間`}</span>}
+          {invTotal + looseCount > 0 && <span className={styles.sideMine}>{`在售 ${invTotal + looseCount} 間`}</span>}
         </div>
         {rows.length === 0 ? (
           <p className={styles.empty}>沒有符合的建案。換個關鍵字或篩選試試。</p>
@@ -441,6 +497,47 @@ export default function ProjectExplorer({
             </section>
           ))
         )}
+        {/* 📍 沒掛上建案的在售物件（2026-12-27）：照行政區收合，預設不展開 —— 三四百列攤開會把建案清單擠到看不見。
+            放在建案清單後面、不受「沒有符合的建案」空狀態影響。 */}
+        {looseByDistrict.length > 0 && (
+          <section className={styles.sideGroup}>
+            <h3 className={styles.sideGroupHead}>
+              <span>不在建案清單裡的在售物件</span>
+              <em>{looseTotal(looseShown)}</em>
+            </h3>
+            {looseByDistrict.map((d) => (
+              <details key={d.district} className={styles.sideLoose} open={query.trim() !== "" || d.groups.some((g) => g.key === looseKey)}>
+                <summary>
+                  <span>{d.district}</span>
+                  <em>{`${d.n} 間`}</em>
+                </summary>
+                <ol className={styles.sideRows}>
+                  {d.groups.map((g) => (
+                    <li key={g.key}>
+                      <button
+                        type="button"
+                        className={g.key === looseKey ? styles.sideRowOn : styles.sideRow}
+                        onClick={() => pickLoose(g.key)}
+                        aria-pressed={g.key === looseKey}
+                      >
+                        <span className={styles.sideDot} aria-hidden="true" />
+                        <span className={styles.sideText}>
+                          <b>{g.items[0].title}</b>
+                          <em>
+                            {[g.items[0].kind, priceText(g.items[0].price)].filter(Boolean).join("・")}
+                            {g.items.length > 1 ? `（這個點共 ${g.items.length} 間）` : ""}
+                          </em>
+                        </span>
+                        <span className={styles.sideMeta} />
+                        <span className={styles.sideArrow} aria-hidden="true">→</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ))}
+          </section>
+        )}
       </aside>
 
       {/* ── 右欄：地圖在上、選中的建案＋在售物件在下 ──
@@ -456,6 +553,10 @@ export default function ProjectExplorer({
             onSelect={onSelect}
             /* ★ 徽章：2026-10-20 晚上起代表「這棟有在售物件（官網）」，不再是「我有物件」 */
             mine={invCount}
+            /* 📍 沒掛上建案的官網在售物件：橘色小圓點（2026-12-27） */
+            solo={solo}
+            selectedSoloId={looseKey}
+            onSelectSolo={pickLoose}
           />
           <div className={styles.lmBar}>
             <div className={styles.lmLegend}>
@@ -473,6 +574,12 @@ export default function ProjectExplorer({
                 </b>
                 有在售物件
               </span>
+              {looseCount > 0 && (
+                <span>
+                  <b className={styles.lmDotLegend} aria-hidden="true" />
+                  不在建案清單裡的在售物件
+                </span>
+              )}
               {/* 商圈色塊。**只標名稱、不標戶數**（2026-08-26 系統擁有者指定） */}
               {ZONES.map((z) => (
                 <span key={z.id}>
@@ -490,7 +597,8 @@ export default function ProjectExplorer({
                   "這一區目前沒有我在追蹤的建案。地圖上的色塊還在，可以先看看位置；" +
                   "想找這一帶的房子直接跟我說，我手上不一定有掛在網站上。"
                 : `地圖上有 ${rows.length} 個建案，有 ★ 的目前有在售物件。點大樓圖示看那個建案的在售物件（資料來自太平洋房屋官網），有社區銷售報告書的建案點案名直接開；` +
-                  "縮小到看整個生活圈時，建案會收成一顆藍色膠囊，點它就展開。"}
+                  "縮小到看整個生活圈時，建案會收成一顆藍色膠囊，點它就展開。" +
+                  (looseCount > 0 ? `橘色小圓點是不在建案清單裡的在售物件（透天、土地、其他社區，共 ${looseCount} 間），位置照太平洋房屋官網標示，點了一樣看得到。` : "")}
             </p>
             {/* ⚠️ 這行不可以拿掉。商圈沒有官方界線，不講清楚就等於對外發表
                 沒查證過的界線 —— 這個專案 8/21 已經因為同樣的事把土地分區那層
@@ -575,6 +683,27 @@ export default function ProjectExplorer({
                   </Link>
                 </div>
               )}
+            </>
+          ) : selectedLoose ? (
+            <>
+              <header className={styles.detailHead}>
+                <div>
+                  <h3 className={styles.detailTitle}>
+                    {selectedLoose.items.length > 1 ? `${selectedLoose.district}・這個位置的 ${selectedLoose.items.length} 間在售物件` : selectedLoose.items[0].title}
+                  </h3>
+                  <p className={styles.detailAlias}>
+                    {`${selectedLoose.district}｜不在我的建案清單裡，位置照太平洋房屋官網標示（概略位置，實際以現場為準）`}
+                  </p>
+                </div>
+                <div className={styles.detailHeadBtns}>
+                  <button type="button" className={styles.detailClose} onClick={() => setLooseKey(null)}>
+                    關閉 ✕
+                  </button>
+                </div>
+              </header>
+              <div className={styles.mineBlock}>
+                <ProjectInventory projectName={selectedLoose.district} items={selectedLoose.items} divider={false} compare={compare} />
+              </div>
             </>
           ) : (
             <p className={styles.detailEmpty}>

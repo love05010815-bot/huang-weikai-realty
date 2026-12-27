@@ -67,11 +67,12 @@ export type InventoryItem = {
   kind: string;
   age: number | null;
   photo: string | null;
-  /** 怎麼對到這個建案的：owner＝他在後台指定過、title＝標題有案名、near＝座標最近 */
+  /** 怎麼對到這個建案的：owner＝他在後台指定過、title＝標題有案名、near＝座標最近、loose＝沒對到（單獨畫） */
   how: InventoryHow;
 };
 
-export type InventoryHow = "owner" | "title" | "near";
+/** loose＝沒掛上任何建案，照自己的座標單獨畫（2026-12-27） */
+export type InventoryHow = "owner" | "title" | "near" | "loose";
 
 export type ProjectInventoryMap = Record<string, InventoryItem[]>;
 
@@ -301,6 +302,63 @@ export function buildProjectInventory(index: InventoryIndex, sources: readonly I
   }
   for (const pid of Object.keys(out)) out[pid] = sortInventory(out[pid]);
   return out;
+}
+
+// ---------------------------------------------------------------- 沒掛上建案的在售物件（2026-12-27）
+
+/**
+ * 掛不上任何建案的在售物件，照「同一個點」收成一組，地圖上一組一顆小圓點。
+ *
+ * 2026-12-27 系統擁有者：「公司有的物件未歸類在我設定的區域內的物件也要抓取進去」（他舉的例子 P0005719 是清水的透天，
+ * 社區不在建案總表裡）。做法是**照官網給的座標放在它自己的位置**，不硬掛到最近的建案 ——
+ * 「寧可少列、不要錯列」那條沒有鬆：歸屬規則（attributeListing）一個字都沒動。
+ */
+export type LooseGroup = {
+  /** 座標取到小數 4 位（約 11 公尺）當 key；同一個社區的幾戶會落在同一顆點 */
+  key: string;
+  lat: number;
+  lng: number;
+  district: string;
+  items: InventoryItem[];
+};
+
+/** 海線八區的外框（多留一點邊）。官網偶爾有 0,0 或打錯的座標，落在外面的不畫 */
+export const LOOSE_BOUNDS = { latMin: 24.05, latMax: 24.5, lngMin: 120.4, lngMax: 120.75 };
+
+export function looseKey(lat: number, lng: number): string {
+  return `${lat.toFixed(4)},${lng.toFixed(4)}`;
+}
+
+/** 整份在售物件 → 沒掛上建案、但有座標的那些（出租字樣的照舊不收）。同一個 S 編號只進一次。 */
+export function buildLooseInventory(index: InventoryIndex, sources: readonly InventorySource[], opts: AttributeOptions = {}): LooseGroup[] {
+  const groups = new Map<string, LooseGroup>();
+  const seen = new Set<string>();
+  for (const src of sources) {
+    const id = String(src.id ?? "").trim().toUpperCase();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    if (isRental(src.title)) continue;
+    if (attributeListing(index, src, opts)) continue;
+    const { lat, lng } = src;
+    if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (lat < LOOSE_BOUNDS.latMin || lat > LOOSE_BOUNDS.latMax || lng < LOOSE_BOUNDS.lngMin || lng > LOOSE_BOUNDS.lngMax) continue;
+    const key = looseKey(lat, lng);
+    let g = groups.get(key);
+    if (!g) {
+      g = { key, lat, lng, district: String(src.district ?? "").trim(), items: [] };
+      groups.set(key, g);
+    }
+    g.items.push(toInventoryItem({ ...src, id }, "loose"));
+  }
+  const out = [...groups.values()];
+  for (const g of out) g.items = sortInventory(g.items);
+  // 順序固定（行政區 → 最便宜的那戶），清單才不會每次重生就跳
+  return out.sort((a, b) => a.district.localeCompare(b.district, "zh-Hant") || (a.items[0].price ?? Infinity) - (b.items[0].price ?? Infinity) || a.key.localeCompare(b.key));
+}
+
+/** 沒掛上建案的一共幾間 */
+export function looseTotal(groups: readonly LooseGroup[]): number {
+  return groups.reduce((n, g) => n + g.items.length, 0);
 }
 
 // ---------------------------------------------------------------- 顯示用

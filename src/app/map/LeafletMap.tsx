@@ -325,7 +325,19 @@ export type SoloListing = {
   title: string;
   lat: number;
   lng: number;
+  /** 這個點上有幾戶（2026-12-27 起 solo 是「沒掛上建案的官網在售物件」，同一個點收成一顆）；2 戶以上圓點裡寫數字 */
+  count?: number;
 };
+
+/** 小圓點的直徑（px）。選中放大。跟 Map.module.css 的 .lmDot 無關 —— 尺寸全寫在 inline style，divIcon 的錨點才對得準 */
+const DOT = 16;
+const DOT_ON = 24;
+function soloDotHtml(on: boolean, count: number) {
+  const d = on ? DOT_ON : DOT;
+  const bg = on ? "#2FA894" : "#E8663D";
+  const label = count > 1 ? String(Math.min(count, 99)) : "";
+  return `<span style="display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:${d}px;height:${d}px;border-radius:50%;background:${bg};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45);color:#fff;font:700 ${on ? 12 : 9}px/1 system-ui,sans-serif">${label}</span>`;
+}
 
 export default function LeafletMap({
   projects,
@@ -671,23 +683,20 @@ export default function LeafletMap({
     /* ── 沒有建案的物件：單獨一顆星號 ──
        ⚠️ 不做 spread（錯開重疊）也不進 cluster：數量少，而且它們是「這一戶就在這個點」，
           被挪開或收進膠囊反而失真。key 加前綴，免得跟建案 id 撞。 */
+    // 2026-12-27：solo 從「他手動建的星號物件」（已退役）改成「沒掛上建案的官網在售物件」，三四百顆 →
+    // 畫成小圓點（建案圖釘的四分之一大），壓在建案圖釘底下（zIndexOffset 負的），選中的才浮上來。
     for (const s of solo) {
       const on = s.id === selectedSoloRef.current;
-      const scale = on ? 1.28 : 1;
-      const w = Math.round(PIN_VB.w * scale);
-      const h = Math.round(PIN_VB.h * scale);
+      const d = on ? DOT_ON : DOT;
       const star = L.marker([s.lat, s.lng], {
         title: s.title,
-        zIndexOffset: 900,
+        zIndexOffset: on ? 950 : -200,
         icon: L.divIcon({
-          // .lmPin 只是壓掉 divIcon 預設的白底外框，跟建案圖釘共用同一顆重置——
-          // 星星本身的樣式全部畫進 soloStarSvg() 的 SVG 裡。
+          // .lmPin 只是壓掉 divIcon 預設的白底外框，跟建案圖釘共用同一顆重置
           className: styles.lmPin,
-          html: soloStarSvg(on),
-          iconSize: [w, h],
-          // 錨點對齊星星本體的中心（STAR_CENTER），不是畫布中心——
-          // 這顆星星原本是畫布右上角的徽章，畫布本身偏的。
-          iconAnchor: [(STAR_CENTER[0] / PIN_VB.w) * w, (STAR_CENTER[1] / PIN_VB.h) * h],
+          html: soloDotHtml(on, s.count ?? 1),
+          iconSize: [d, d],
+          iconAnchor: [d / 2, d / 2],
         }),
       })
         .addTo(map)
@@ -700,6 +709,18 @@ export default function LeafletMap({
     // （見上面的 useMemo），再列一次只會多重畫一輪。
     // ⚠️ `selectedId` 刻意不在相依裡 —— 見 selectedRef 的註解。
   }, [clusters, loose, mine, onSelect, ready, solo, onSelectSolo, selectedSoloId]);
+
+  /* ── 選到小圓點（多半是從左側清單點的）：不在畫面裡就把地圖移過去 ──
+     跟建案同一個要求：「從清單點了地圖要自己移過去」。已經在畫面裡（直接點地圖上的點）就不動，免得畫面跳。
+     這個 effect 排在重畫後面，所以拿得到剛畫好的那顆。 */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedSoloId) return;
+    const m = markersRef.current.get(`__solo_${selectedSoloId}__`);
+    if (!m) return;
+    const at = m.getLatLng();
+    if (!map.getBounds().pad(-0.15).contains(at)) map.setView(at, Math.max(map.getZoom(), 16), { animate: false });
+  }, [selectedSoloId, ready]);
 
   /* ── 換選取：只動上一根與這一根，不重畫 ── */
   useEffect(() => {

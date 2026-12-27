@@ -20,7 +20,15 @@ import { houseolCaseId } from "@/lib/houseol-price";
 import type { PublicMapListing } from "@/lib/map-listings";
 import { ensureMatchTables, type MatchListing } from "@/lib/match/store";
 import { fetchPrimShare, PACIFIC_SALE_ID, pacificSaleIdFrom, primShareCode } from "@/lib/prim-share";
-import { buildInventoryIndex, buildProjectInventory, normalizeName, type InventorySource, type ProjectInventoryMap } from "@/lib/project-inventory";
+import {
+  buildInventoryIndex,
+  buildLooseInventory,
+  buildProjectInventory,
+  normalizeName,
+  type InventorySource,
+  type LooseGroup,
+  type ProjectInventoryMap,
+} from "@/lib/project-inventory";
 
 /** 建案名稱與圖釘的查找表 —— 建案總表是靜態的，整個程序建一次就好 */
 export const INVENTORY_INDEX = buildInventoryIndex(PROJECTS, COORDS);
@@ -187,5 +195,25 @@ export async function getProjectInventory(ownedByProject: Map<string, PublicMapL
   } catch (e) {
     console.error("[project-inventory] 讀不到官網在售物件，建案底下先不列：", e);
     return {};
+  }
+}
+
+export type MapInventory = { byProject: ProjectInventoryMap; loose: LooseGroup[] };
+
+/**
+ * /map 用（2026-12-27）：一次讀、分兩份 —— 掛得上建案的（同 getProjectInventory）＋ 掛不上的照座標分組（地圖上的小圓點）。
+ * 讀不到兩份都回空的，不丟例外。
+ */
+export async function getMapInventory(ownedByProject: Map<string, PublicMapListing[]>): Promise<MapInventory> {
+  try {
+    const sources = await listInventorySources();
+    const owner = await ownerOverrides(ownedByProject);
+    return {
+      byProject: buildProjectInventory(INVENTORY_INDEX, sources, owner),
+      loose: buildLooseInventory(INVENTORY_INDEX, sources, owner),
+    };
+  } catch (e) {
+    console.error("[project-inventory] 讀不到官網在售物件，地圖先不列：", e);
+    return { byProject: {}, loose: [] };
   }
 }
