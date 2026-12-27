@@ -296,8 +296,8 @@ export function normalizeSlug(raw: string): string {
 
 /** 存之前一律正規化＋檢查。回 error 就是不給存。 */
 export function validateListing(input: ListingInput): { ok: true; value: ListingInput } | { ok: false; error: string } {
-  const slug = normalizeSlug(input.slug);
-  if (!slug) return { ok: false, error: "識別字（slug）不能空白，只能用小寫英數與連字號" };
+  // 2026-12-27：slug 只是內部識別字，空白（或清到只剩中文）就自動給一個，不要為了這欄擋住存檔
+  const slug = normalizeSlug(input.slug) || `listing-${randomUUID().replace(/-/g, "").slice(0, 6)}`;
 
   const title = input.title.trim().slice(0, 255);
   if (!title) return { ok: false, error: "標題不能空白" };

@@ -105,7 +105,14 @@ export default function ListingsManager({
     if (busy) return;
     setBusy(key);
     setMsg(null);
-    const r = await fn();
+    // 2026-12-27：伺服器丟例外（斷線、剛部署完的舊分頁、登入過期）時原本整個沒反應
+    let r: { ok: boolean; error?: string };
+    try {
+      r = await fn();
+    } catch (e) {
+      console.error("[admin/listings] 動作失敗:", e);
+      r = { ok: false, error: "沒連上伺服器（可能網路斷了、登入過期，或網站剛更新）。請再按一次；還是不行就重新整理這一頁。" };
+    }
     setBusy(null);
     if (r.ok) {
       setMsg({ ok: true, text: okText });
@@ -184,6 +191,7 @@ export default function ListingsManager({
 
             risks={formRisks}
             busy={busy === "save"}
+            msg={msg}
             onSave={save}
             onCancel={() => setEditing(null)}
             isNew
@@ -219,6 +227,7 @@ export default function ListingsManager({
 
                   risks={formRisks}
                   busy={busy === "save"}
+                  msg={msg}
                   onSave={save}
                   onCancel={() => setEditing(null)}
                 />
@@ -409,6 +418,7 @@ function ListingForm({
   setForm,
   risks,
   busy,
+  msg,
   onSave,
   onCancel,
   isNew,
@@ -417,6 +427,8 @@ function ListingForm({
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
   risks: ReturnType<typeof findCopyRisks>;
   busy: boolean;
+  /** 儲存結果。2026-12-27 他回報「不能儲存」：錯誤原本只印在頁面最上面，表單很長、按鈕在最底下，看不到 */
+  msg: { ok: boolean; text: string } | null;
   onSave: () => void;
   onCancel: () => void;
   isNew?: boolean;
@@ -835,6 +847,11 @@ function ListingForm({
         >
           取消
         </button>
+        {msg && !msg.ok ? (
+          <span role="alert" style={{ color: "var(--adm-danger)", fontWeight: 700, fontSize: 14.5 }}>
+            沒存成功：{msg.text}
+          </span>
+        ) : null}
       </div>
     </>
   );
