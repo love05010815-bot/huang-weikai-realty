@@ -1,0 +1,63 @@
+/* /admin/team。照後台規矩：顏色一律 var(--adm-*)，不寫死色碼。 */
+
+.page { padding: 24px 18px 56px; max-width: 860px; color: var(--adm-text); }
+.page *, .page *::before, .page *::after { box-sizing: border-box; }
+.head { margin-bottom: 16px; }
+.h1 { display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.lede { color: var(--adm-text-mute); font-size: 14px; margin: 0; line-height: 1.7; }
+.lede b { color: var(--adm-text-sub); }
+
+.box { margin-top: 16px; padding: 16px; border-radius: 14px; background: var(--adm-card); border: 1px solid var(--adm-card-border); }
+.h2 { font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+.h3 { font-size: 14px; font-weight: 700; margin: 0 0 6px; color: var(--adm-text-sub); }
+.note { font-size: 13px; line-height: 1.7; color: var(--adm-text-mute); margin: 6px 0 0; }
+.note b { color: var(--adm-text-sub); }
+
+.field { margin-top: 14px; }
+.field:first-of-type { margin-top: 0; }
+.label { display: block; font-size: 13px; color: var(--adm-text-mute); margin-bottom: 6px; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.code {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 22px; font-weight: 700; letter-spacing: 1px;
+  padding: 6px 14px; border-radius: 10px; background: var(--adm-input); border: 1px solid var(--adm-card-border-strong); color: var(--adm-text);
+}
+.url {
+  flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 13px;
+  padding: 9px 12px; border-radius: 10px; background: var(--adm-input); border: 1px solid var(--adm-card-border-strong); color: var(--adm-text-sub);
+}
+.input {
+  flex: 1 1 260px; min-width: 0; height: 40px; padding: 0 12px; font-size: 14px;
+  border-radius: 10px; background: var(--adm-input); border: 1px solid var(--adm-card-border-strong); color: var(--adm-text);
+}
+.input:focus { outline: none; border-color: var(--adm-brand); background: var(--adm-input-focus); }
+
+.btn, .btnDanger, .btnGhost {
+  flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.btn { background: var(--adm-brand); color: var(--adm-on-accent); border: 1px solid var(--adm-brand); }
+.btn:hover { background: var(--adm-brand-deep); }
+.btnDanger { background: var(--adm-danger); color: var(--adm-on-accent); border: 1px solid var(--adm-danger); }
+.btnGhost { background: transparent; color: var(--adm-text-sub); border: 1px solid var(--adm-card-border-strong); }
+.btn:disabled, .btnDanger:disabled { opacity: 0.55; cursor: default; }
+
+.preview { display: inline-block; margin-top: 14px; font-size: 14px; font-weight: 700; color: var(--adm-brand); text-decoration: none; }
+.preview:hover { text-decoration: underline; }
+
+.msgOk, .msgBad { margin: 10px 0 0; font-size: 14px; line-height: 1.7; }
+.msgOk { color: var(--adm-success); }
+.msgBad { color: var(--adm-danger); }
+
+.listGroup { margin-top: 14px; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 9px 12px;
+  border-radius: 10px; background: var(--adm-input); border: 1px solid var(--adm-card-border);
+}
+.rowTitle { font-size: 15px; font-weight: 700; }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; color: var(--adm-text-mute); border: 1px solid var(--adm-card-border-strong); }
+.rowOk { font-size: 13px; color: var(--adm-success); }
+.rowWarn { font-size: 13px; color: var(--adm-warn); }
+
+.plain { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.9; color: var(--adm-text-sub); }
+.plain b { color: var(--adm-text); }

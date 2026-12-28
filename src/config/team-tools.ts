@@ -1,0 +1,90 @@
+/**
+ * 同事工具入口（/team）上面列哪些工具 —— **要分享新工具給同事，只改這個檔**，部署後同事那條連結就多一張卡片。
+ *
+ * 三種卡片：
+ *   open      直接開的頁面（純前端、不分人，例如租件圖片排版）
+ *   personal  每個人自己一條連結的（買方建檔、自售屋主認領）。入口記住同事貼過的那條連結，之後一按就開自己的
+ *   extension Chrome 外掛（591、FB）：下載最新版 zip＋操作手冊。授權碼仍是一人一組，不在這裡發
+ *
+ * ⚠️ 這裡只能放「同事可以用」的東西。後台 /admin/* 的網址放進來同事也開不了（Google 白名單），
+ *    要開後台工具給同事得另外做公開版（像 /rental-sheet 那樣）。
+ * ⚠️ 屋主建檔、成交紀錄、開發物件追蹤是他的客戶個資與業績，不放。
+ * ⚠️ 這個檔會進瀏覽器，不要寫金鑰、授權碼、任何人的電話。
+ */
+import type { FileSlot } from "@/lib/team-hub-core";
+
+export type TeamTool =
+  | { id: string; kind: "open"; title: string; desc: string; href: string; emoji: string }
+  | { id: string; kind: "personal"; title: string; desc: string; path: "/intake" | "/fsbo"; emoji: string }
+  | { id: string; kind: "extension"; title: string; desc: string; slot: FileSlot; emoji: string };
+
+export type TeamGroup = { title: string; hint?: string; tools: TeamTool[] };
+
+export const TEAM_GROUPS: TeamGroup[] = [
+  {
+    title: "帶看與開發",
+    tools: [
+      {
+        id: "intake",
+        kind: "personal",
+        title: "買方建檔",
+        desc: "接到買方馬上建檔，自動配對在售物件、傳專屬連結給客人。",
+        path: "/intake",
+        emoji: "🤝",
+      },
+      {
+        id: "fsbo",
+        kind: "personal",
+        title: "自售屋主認領",
+        desc: "屋主自售物件卡片牆，先按「我來打」再打電話，不會兩個人打到同一位屋主。",
+        path: "/fsbo",
+        emoji: "📞",
+      },
+    ],
+  },
+  {
+    title: "租賃",
+    tools: [
+      {
+        id: "rental-sheet",
+        kind: "open",
+        title: "租件圖片排版",
+        desc: "租約附件「房屋內部傢俱項目」：放照片、勾傢俱，列印或存成 PDF。照片不會上傳。",
+        href: "/rental-sheet",
+        emoji: "🖼️",
+      },
+    ],
+  },
+  {
+    title: "廣告刊登（Chrome 外掛，要用電腦）",
+    hint: "外掛的授權碼一人一組、綁一台電腦，跟瑋凱拿。",
+    tools: [
+      {
+        id: "post591",
+        kind: "extension",
+        title: "591 刊登助手",
+        desc: "貼上物件資料，自動填好 591／樂屋網的刊登表單。",
+        slot: "post591",
+        emoji: "🏠",
+      },
+      {
+        id: "fb",
+        kind: "extension",
+        title: "FB 社團廣告助手",
+        desc: "一版廣告，逐一發到勾好的 FB 社團，可排程。",
+        slot: "fb",
+        emoji: "📣",
+      },
+    ],
+  },
+];
+
+/** 官網上本來就公開的工具：同事自己用、也可以直接傳給客戶 */
+export const TEAM_PUBLIC_LINKS: { title: string; href: string }[] = [
+  { title: "賣方實拿速算", href: "/seller-net" },
+  { title: "我的房子行情多少", href: "/estimate" },
+  { title: "海線實價登錄", href: "/lvr" },
+  { title: "國中小學區查詢", href: "/school" },
+  { title: "海線建案地圖", href: "/map" },
+  { title: "全部免費小工具", href: "/tools" },
+];

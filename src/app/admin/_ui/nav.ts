@@ -123,6 +123,11 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ],
   },
   {
+    title: "同事工具入口",
+    // 同事只記一條連結 /team＋一組全店共用的授權碼，就看得到他分享的工具（清單在 config/team-tools.ts）。這裡看／換授權碼、複製連結。2026-12-28。
+    items: [{ href: "/admin/team", label: "同事工具入口", icon: "users" }],
+  },
+  {
     title: "LINE 機器人",
     items: [{ href: "/admin/line", label: "LINE 機器人", icon: "mobile" }],
   },

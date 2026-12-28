@@ -16,6 +16,7 @@
  * 「從官方帳號推播」那顆按鈕不給（同事的客人不碰官方帳號）、「同事」那一頁也沒有。
  */
 import { useEffect, useState } from "react";
+import { rememberPersonal } from "@/app/team/team-personal";
 import BuyerEditor from "@/app/admin/match/buyers/BuyerEditor";
 import MatchList from "@/app/match/MatchList";
 import matchStyles from "@/app/match/match.module.css";
@@ -99,6 +100,12 @@ export default function IntakeApp({ intakeKey, meta, who, initialView }: { intak
   const [cBusy, setCBusy] = useState(false);
 
   const top = () => window.scrollTo({ top: 0 });
+
+  // 同事工具入口（/team）的「買方建檔」「自售屋主認領」要開各人自己的連結：這台裝置開過這一頁就順手記下來，
+  // 同事到入口就不用再貼一次（2026-12-28）。伺服器已經認過這把金鑰才會畫到這裡。
+  useEffect(() => {
+    rememberPersonal({ key: intakeKey, name: who.name });
+  }, [intakeKey, who.name]);
 
   // 從手機通知點進來（?v=viewings）：一開始就落在「預約」，順便把預約撈進來
   useEffect(() => {

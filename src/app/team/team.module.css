@@ -1,0 +1,122 @@
+/* /team（同事工具入口）。不是後台頁，不吃 --adm-* 變數；顏色集中在 .page。配色跟同事版 /fsbo 同一組。 */
+
+.page {
+  --navy: #1f3557;
+  --navy-deep: #16263f;
+  --ink: #1d2733;
+  --sub: #55616f;
+  --mute: #8591a0;
+  --line: #dde3ea;
+  --bg: #f3f5f8;
+  --card: #ffffff;
+  --bad: #b42318;
+  --ok-bg: #e7f5ed;
+  --ok: #1a7f4b;
+  --warn-bg: #fff6e0;
+  --warn-line: #f0d9a0;
+
+  min-height: 100dvh; box-sizing: border-box; background: var(--bg); color: var(--ink);
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+  padding: 0 16px 48px;
+}
+.page *, .page *::before, .page *::after { box-sizing: border-box; }
+:global(body):has(.page) { margin: 0; }
+
+/* ---------- 還沒解鎖 ---------- */
+.gate {
+  max-width: 380px; margin: 0 auto; padding: 14vh 4px 0; text-align: center;
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px;
+}
+.gateMark { font-size: 44px; line-height: 1; }
+.gateTitle { font-size: 24px; font-weight: 700; margin: 4px 0 0; }
+.gateText { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0 0 6px; }
+.gateInput {
+  width: 100%; height: 52px; padding: 0 14px; font-size: 18px; letter-spacing: 1px; text-align: center;
+  border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
+}
+.gateInput:focus { outline: none; border-color: var(--navy); }
+.gateBtn {
+  height: 52px; border: 0; border-radius: 12px; background: var(--navy); color: #fff;
+  font-size: 17px; font-weight: 700; cursor: pointer;
+}
+.gateBtn:disabled { opacity: 0.6; cursor: default; }
+.gateError { min-height: 22px; margin: 0; font-size: 14px; color: var(--bad); line-height: 1.6; }
+.gateHint { margin: 0; font-size: 13px; color: var(--mute); }
+
+/* ---------- 工具清單 ---------- */
+.hub { max-width: 760px; margin: 0 auto; }
+.head { padding: 28px 0 8px; }
+.h1 { font-size: 26px; font-weight: 700; margin: 0 0 6px; color: var(--navy-deep); }
+.lede { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0; }
+
+.me {
+  margin: 14px 0 4px; padding: 12px 14px; border-radius: 12px;
+  background: var(--warn-bg); border: 1px solid var(--warn-line);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+}
+.meText { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.7; color: var(--ink); }
+.meRow { flex: 1 1 100%; display: flex; gap: 8px; }
+.meInput {
+  flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; font-size: 15px;
+  border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink);
+}
+.meInput:focus { outline: none; border-color: var(--navy); }
+.meBtn {
+  flex: 0 0 auto; height: 44px; padding: 0 18px; border: 0; border-radius: 10px;
+  background: var(--navy); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.meBtn:disabled { opacity: 0.5; cursor: default; }
+.meError { flex: 1 1 100%; min-height: 0; margin: 0; font-size: 13px; color: var(--bad); line-height: 1.6; }
+.meError:empty { display: none; }
+.meSwap {
+  flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card); color: var(--sub); font-size: 13px; cursor: pointer;
+}
+
+.group { margin-top: 26px; }
+.h2 { font-size: 16px; font-weight: 700; margin: 0 0 4px; color: var(--navy); }
+.hint { font-size: 13px; line-height: 1.7; color: var(--mute); margin: 0 0 4px; }
+.cards { display: grid; gap: 10px; margin-top: 10px; }
+
+.card {
+  display: flex; align-items: center; gap: 12px; padding: 14px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  color: inherit; text-decoration: none;
+}
+a.card:hover { border-color: var(--navy); }
+a.card:active { background: #eef2f7; }
+.cardOff { opacity: 0.62; }
+.cardExt { align-items: flex-start; }
+.emoji { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; font-size: 22px; }
+.cardBody { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cardTitle { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cardDesc { font-size: 13px; line-height: 1.65; color: var(--sub); }
+.go {
+  flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: var(--navy); color: #fff;
+  font-size: 14px; font-weight: 700; white-space: nowrap;
+}
+.need { flex: 0 0 auto; font-size: 12px; color: var(--mute); white-space: nowrap; }
+.ver { font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-bg); padding: 1px 8px; border-radius: 999px; }
+
+.extActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.extBtn {
+  display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 10px;
+  background: var(--navy); color: #fff; font-size: 14px; font-weight: 700; text-decoration: none; border: 1px solid var(--navy);
+}
+.extBtnGhost { background: var(--card); color: var(--navy); }
+.extDay { font-size: 12px; color: var(--mute); }
+.extNone { font-size: 13px; color: var(--mute); margin-top: 4px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.chip {
+  padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+  color: var(--navy); font-size: 14px; text-decoration: none;
+}
+.chip:hover { border-color: var(--navy); }
+
+.foot { max-width: 760px; margin: 34px auto 0; font-size: 12px; color: var(--mute); text-align: center; }
+
+@media (min-width: 640px) {
+  .cards { grid-template-columns: 1fr 1fr; }
+  .cardExt { grid-column: span 1; }
+}
