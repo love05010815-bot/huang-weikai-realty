@@ -79,6 +79,15 @@ export const TEAM_GROUPS: TeamGroup[] = [
         href: "/rental-sheet",
         emoji: "🖼️",
       },
+      // 2026-12-28 他說「把這個功能也建立在同事工具裡」。跟後台 /admin/deposit-receipt 同一個元件。
+      {
+        id: "deposit-receipt",
+        kind: "open",
+        title: "定金收據（線上簽名）",
+        desc: "租賃定金收據：現場填好，承租人在手機螢幕上簽名，存成圖片雙方各留一份。客人資料不會上傳。",
+        href: "/deposit-receipt",
+        emoji: "🧾",
+      },
     ],
   },
   {
