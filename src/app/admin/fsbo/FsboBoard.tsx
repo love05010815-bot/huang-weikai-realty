@@ -117,11 +117,12 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
     try {
       const next: SavedLinks = {};
       const old = localStorage.getItem(LINK_KEY) ?? ""; // 只有 591 那個年代存的單一網址
-      if (siteOfUrl(old) === "591") next["591"] = old;
+      // 存到物件頁網址的不算（那不是列表，按鈕點開會是某一間）
+      if (siteOfUrl(old) === "591" && !parseListingLink(old)) next["591"] = old;
       const saved: unknown = JSON.parse(localStorage.getItem(LINKS_KEY) ?? "{}");
       if (saved && typeof saved === "object") {
         for (const [k, v] of Object.entries(saved as Record<string, unknown>)) {
-          if (typeof v === "string" && siteOfUrl(v) === k) next[k as FsboSite] = v;
+          if (typeof v === "string" && siteOfUrl(v) === k && !parseListingLink(v)) next[k as FsboSite] = v;
         }
       }
       setLinks(next);
@@ -310,9 +311,17 @@ export default function FsboBoard({ items, today }: { items: BoardItem[]; today:
       setPasteMsg({ tone: "bad", text: "這不是 591／樂屋網／好房網的網址（要 https:// 開頭）。" });
       return;
     }
+    // 12/28：他存到的是某一間的物件頁，「開屋主自售列表」點開就不是列表
+    if (parseListingLink(v)) {
+      setPasteMsg({
+        tone: "bad",
+        text: `這是某一間物件的網址，不是列表。請到${FSBO_SITE_LABEL[site]}把區域勾好、切到「屋主刊登」那個分頁，停在看得到一整排物件的那一頁，再複製網址列貼過來。`,
+      });
+      return;
+    }
     storeLinks({ ...links, [site]: v });
     setLinkDraft("");
-    setPasteMsg(null);
+    setPasteMsg({ tone: "ok", text: `記住了。之後按「開${FSBO_SITE_LABEL[site]}屋主自售列表」就會開這一頁。` });
   }
 
   function storeLinks(next: SavedLinks) {
