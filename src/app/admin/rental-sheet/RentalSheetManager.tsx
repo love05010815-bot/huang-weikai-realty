@@ -67,6 +67,22 @@ export default function RentalSheetManager({
   const [loaded, setLoaded] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
+  // 手機存 PDF 的路跟電腦不一樣，而且 LINE／FB／IG 的內建瀏覽器按「列印」完全沒反應（window.print 在那裡是空的）。
+  // 2026-12-28 他回報「手機使用租件排版沒辦法轉出 PDF」→ 依裝置把該怎麼做直接印在按鈕底下。伺服器不知道裝置，進頁面後才判斷。
+  const [device, setDevice] = useState<"" | "line" | "inapp" | "ios" | "android">("");
+  const [extUrl, setExtUrl] = useState("");
+  useEffect(() => {
+    const ua = navigator.userAgent || "";
+    if (/Line//i.test(ua)) {
+      setDevice("line");
+      // LINE 看到這個參數會改用手機的 Safari／Chrome 開
+      const u = new URL(window.location.href);
+      u.searchParams.set("openExternalBrowser", "1");
+      setExtUrl(u.toString());
+    } else if (/FBAN|FBAV|FB_IAB|Instagram|MicroMessenger/i.test(ua)) setDevice("inapp");
+    else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) setDevice("ios");
+    else if (/Android/i.test(ua)) setDevice("android");
+  }, []);
   const multiRef = useRef<HTMLInputElement>(null);
   const slotRef = useRef<HTMLInputElement>(null);
   const slotTarget = useRef(0);
@@ -385,6 +401,32 @@ export default function RentalSheetManager({
             <Icon name="print" size={16} /> 列印／存成 PDF
           </button>
           <button type="button" className={styles.ghost} onClick={resetAll}>清空，換下一間</button>
+          {device === "line" || device === "inapp" ? (
+            <p className={styles.note}>
+              <b>你現在是在 {device === "line" ? "LINE" : "App"} 裡面開的，這裡按「列印／存成 PDF」不會有反應。</b>
+              {device === "line" ? (
+                <>
+                  {" "}請改用手機的瀏覽器開：
+                  <a href={extUrl} style={{ color: "inherit", fontWeight: 700 }}>
+                    點這裡用瀏覽器開啟
+                  </a>
+                  （或右下角「⋮」→「以預設瀏覽器開啟」）。已經放的照片要在那邊重放。
+                </>
+              ) : (
+                <> 請按右上角「⋯」→「用瀏覽器開啟」，再到那邊操作。</>
+              )}
+            </p>
+          ) : null}
+          {device === "ios" ? (
+            <p className={styles.hint}>
+              <b>iPhone 存成 PDF：</b>按「列印／存成 PDF」→ 在預覽的那一頁上<b>用兩指往外撥開（放大）</b>→ 右上角分享鈕 →「儲存到檔案」或直接傳 LINE。
+            </p>
+          ) : null}
+          {device === "android" ? (
+            <p className={styles.hint}>
+              <b>Android 存成 PDF：</b>按「列印／存成 PDF」→ 最上面的印表機選<b>「另存為 PDF」</b>→ 按下載圖示。
+            </p>
+          ) : null}
           <p className={styles.hint}>
             A4 直式{pages.length + 1 === 2 ? "兩" : "三"}頁：{pages.length === 1 ? "第 1 頁" : "前 2 頁"}照片、最後一頁項目列表與簽名欄。列印視窗裡「頁首及頁尾」請取消勾選。
           </p>
