@@ -193,6 +193,25 @@
 .dateLabel { min-height: 14mm; padding: 2mm 3mm; box-sizing: border-box; border-right: 0.25mm solid #000; display: flex; align-items: center; }
 .dateBlank { min-height: 14mm; }
 
+/* ================= 手機「存成圖片」的結果（蓋在整個畫面上） =================
+ * 像看照片的黑底燈箱，底色與白字寫死是刻意的：圖片是白紙，要跟背景分得開，明亮／深色主題都一樣。
+ */
+.shots {
+  position: fixed; inset: 0; z-index: 1000; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  box-sizing: border-box; padding: 12px 12px 40px; background: #111; color: #fff;
+}
+.shotsBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 15px; }
+.shotsClose {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 10px; background: transparent; color: #fff;
+  font: inherit; font-size: 14px; cursor: pointer;
+}
+.shotsMsg { font-size: 13px; line-height: 1.6; margin: 10px 0 0; }
+.shot { margin: 14px auto 0; max-width: 640px; }
+.shot img { display: block; width: 100%; height: auto; background: #fff; -webkit-touch-callout: default; user-select: auto; }
+.shot figcaption { margin-top: 6px; font-size: 13px; text-align: center; color: rgba(255, 255, 255, 0.8); }
+.shot a { color: #fff; font-weight: 700; }
+
 /* ================= 列印：只印那張紙 =================
  * 後台外殼（左側選單）不是這個檔管的，類別名稱也拿不到，所以用「全部隱形、只讓紙現形」。
  * 操作區直接 display:none，不然它的高度會多吐幾張白紙。
@@ -203,7 +222,7 @@
   :global(body *) { visibility: hidden !important; }
   .sheet, .sheet * { visibility: visible !important; }
 
-  .panel, .head { display: none !important; }
+  .panel, .head, .shots { display: none !important; }
   .page { padding: 0 !important; }
   .stage { overflow: visible !important; padding: 0 !important; }
   .sheet { position: absolute; left: 0; top: 0; }

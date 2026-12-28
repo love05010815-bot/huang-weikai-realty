@@ -25,6 +25,7 @@ import {
   type RentalItem,
   type RentalLayout,
 } from "@/lib/rental-sheet";
+import { renderSheetImages } from "./sheetImage";
 import styles from "./rentalSheet.module.css";
 
 const ADMIN_STORE_KEY = "rental-sheet-draft-v1";
@@ -67,22 +68,17 @@ export default function RentalSheetManager({
   const [loaded, setLoaded] = useState(false);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [printing, setPrinting] = useState(false);
-  // 手機存 PDF 的路跟電腦不一樣，而且 LINE／FB／IG 的內建瀏覽器按「列印」完全沒反應（window.print 在那裡是空的）。
-  // 2026-12-28 他回報「手機使用租件排版沒辦法轉出 PDF」→ 依裝置把該怎麼做直接印在按鈕底下。伺服器不知道裝置，進頁面後才判斷。
-  const [device, setDevice] = useState<"" | "line" | "inapp" | "ios" | "android">("");
-  const [extUrl, setExtUrl] = useState("");
+  // 2026-12-28 他指定：手機開 → 存成圖片；電腦開 → 列印／存 PDF。
+  // （先前試過在手機教人走列印預覽存 PDF：iPhone 要兩指撥開、LINE／FB 內建瀏覽器按列印完全沒反應，他改口要圖片。）
+  // 伺服器不知道裝置，進頁面後才判斷；iPad 的 UA 會裝成 Mac，靠觸控點數認。
+  const [mobile, setMobile] = useState(false);
   useEffect(() => {
     const ua = navigator.userAgent || "";
-    if (ua.includes(" Line/")) {
-      setDevice("line");
-      // LINE 看到這個參數會改用手機的 Safari／Chrome 開
-      const u = new URL(window.location.href);
-      u.searchParams.set("openExternalBrowser", "1");
-      setExtUrl(u.toString());
-    } else if (/FBAN|FBAV|FB_IAB|Instagram|MicroMessenger/i.test(ua)) setDevice("inapp");
-    else if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) setDevice("ios");
-    else if (/Android/i.test(ua)) setDevice("android");
+    setMobile(/iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1));
   }, []);
+  const [shots, setShots] = useState<{ url: string; file: File }[] | null>(null);
+  const [shotBusy, setShotBusy] = useState(false);
+  const [shotMsg, setShotMsg] = useState("");
   const multiRef = useRef<HTMLInputElement>(null);
   const slotRef = useRef<HTMLInputElement>(null);
   const slotTarget = useRef(0);
@@ -250,6 +246,45 @@ export default function RentalSheetManager({
     window.print();
   }
 
+  const baseName = () => {
+    const name = draft.name.trim().replace(/[\\/:*?"<>|]/g, "");
+    return name ? `${name}_房屋內部傢俱項目` : "房屋內部傢俱項目";
+  };
+  /** 手機：每一頁畫成一張圖，開在畫面上讓他長按存／分享。 */
+  async function doShots() {
+    setShotBusy(true);
+    setShotMsg("");
+    try {
+      const blobs = await renderSheetImages({ draft, photos, pages, table });
+      const base = baseName();
+      setShots(
+        blobs.map((b, i) => {
+          const file = new File([b], `${base}_${i + 1}.jpg`, { type: "image/jpeg" });
+          return { url: URL.createObjectURL(file), file };
+        }),
+      );
+    } catch {
+      setShotMsg("圖片沒做出來，請再按一次；還是不行就少放幾張照片試試。");
+    }
+    setShotBusy(false);
+  }
+  function closeShots() {
+    shots?.forEach((x) => URL.revokeObjectURL(x.url));
+    setShots(null);
+    setShotMsg("");
+  }
+  const canShare =
+    shots != null && typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: shots.map((x) => x.file) });
+  async function shareShots() {
+    if (!shots) return;
+    try {
+      await navigator.share({ files: shots.map((x) => x.file) });
+    } catch (e) {
+      // 他自己按取消不算錯
+      if ((e as Error)?.name !== "AbortError") setShotMsg("分享沒成功，請改用長按圖片儲存。");
+    }
+  }
+
   const table = layoutTable(draft.cats);
   const pages = photoPages(shown);
   const checkedCount = draft.cats.reduce((n, c) => n + c.items.filter((i) => i.on).length, 0);
@@ -397,41 +432,57 @@ export default function RentalSheetManager({
         </section>
 
         <section className={`${styles.card} ${styles.actions}`}>
-          <button type="button" className={styles.primary} onClick={doPrint}>
-            <Icon name="print" size={16} /> 列印／存成 PDF
-          </button>
+          {mobile ? (
+            <button type="button" className={styles.primary} disabled={shotBusy} onClick={doShots}>
+              <Icon name="image" size={16} /> {shotBusy ? "圖片製作中…" : "存成圖片"}
+            </button>
+          ) : (
+            <button type="button" className={styles.primary} onClick={doPrint}>
+              <Icon name="print" size={16} /> 列印／存成 PDF
+            </button>
+          )}
           <button type="button" className={styles.ghost} onClick={resetAll}>清空，換下一間</button>
-          {device === "line" || device === "inapp" ? (
-            <p className={styles.note}>
-              <b>你現在是在 {device === "line" ? "LINE" : "App"} 裡面開的，這裡按「列印／存成 PDF」不會有反應。</b>
-              {device === "line" ? (
-                <>
-                  {" "}請改用手機的瀏覽器開：
-                  <a href={extUrl} style={{ color: "inherit", fontWeight: 700 }}>
-                    點這裡用瀏覽器開啟
-                  </a>
-                  （或右下角「⋮」→「以預設瀏覽器開啟」）。已經放的照片要在那邊重放。
-                </>
-              ) : (
-                <> 請按右上角「⋯」→「用瀏覽器開啟」，再到那邊操作。</>
-              )}
-            </p>
-          ) : null}
-          {device === "ios" ? (
+          {mobile && shotMsg && !shots ? <p className={styles.note} role="status">{shotMsg}</p> : null}
+          {mobile ? (
             <p className={styles.hint}>
-              <b>iPhone 存成 PDF：</b>按「列印／存成 PDF」→ 在預覽的那一頁上<b>用兩指往外撥開（放大）</b>→ 右上角分享鈕 →「儲存到檔案」或直接傳 LINE。
+              手機是<b>一頁存成一張圖片</b>，共 {pages.length + 1} 張：{pages.length === 1 ? "第 1 張" : "前 2 張"}照片、最後一張項目列表與簽名欄。
+              要 <b>PDF</b> 請用電腦開這一頁。
             </p>
-          ) : null}
-          {device === "android" ? (
+          ) : (
             <p className={styles.hint}>
-              <b>Android 存成 PDF：</b>按「列印／存成 PDF」→ 最上面的印表機選<b>「另存為 PDF」</b>→ 按下載圖示。
+              A4 直式{pages.length + 1 === 2 ? "兩" : "三"}頁：{pages.length === 1 ? "第 1 頁" : "前 2 頁"}照片、最後一頁項目列表與簽名欄。列印視窗裡「頁首及頁尾」請取消勾選。
+              用手機開這一頁會改成存圖片。
             </p>
-          ) : null}
-          <p className={styles.hint}>
-            A4 直式{pages.length + 1 === 2 ? "兩" : "三"}頁：{pages.length === 1 ? "第 1 頁" : "前 2 頁"}照片、最後一頁項目列表與簽名欄。列印視窗裡「頁首及頁尾」請取消勾選。
-          </p>
+          )}
         </section>
       </div>
+
+      {shots ? (
+        <div className={styles.shots} role="dialog" aria-modal="true" aria-label="存成圖片">
+          <div className={styles.shotsBar}>
+            <b>共 {shots.length} 張，長按圖片 →「儲存」</b>
+            <button type="button" className={styles.shotsClose} onClick={closeShots}>
+              <Icon name="close" size={16} /> 關閉
+            </button>
+          </div>
+          {canShare ? (
+            <button type="button" className={styles.primary} onClick={shareShots}>
+              <Icon name="share" size={16} /> 一次分享／儲存 {shots.length} 張
+            </button>
+          ) : null}
+          {shotMsg ? <p className={styles.shotsMsg} role="status">{shotMsg}</p> : null}
+          {shots.map((x, i) => (
+            <figure key={x.url} className={styles.shot}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- 本機 blob URL */}
+              <img src={x.url} alt={`第 ${i + 1} 張`} />
+              <figcaption>
+                第 {i + 1} 張／共 {shots.length} 張　
+                <a href={x.url} download={x.file.name}>下載這一張</a>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : null}
 
       {/* ================= 紙本預覽（印出來的就是這一塊） ================= */}
       <div className={styles.stage}>
