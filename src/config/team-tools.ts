@@ -48,6 +48,14 @@ export const TEAM_GROUPS: TeamGroup[] = [
         path: "/intake",
         emoji: "🤝",
       },
+      {
+        id: "pricing",
+        kind: "open",
+        title: "開價速算",
+        desc: "打地址或社區名，看周邊 300 公尺同類型的實價登錄，算開價數字與屋主實拿。",
+        href: "/pricing",
+        emoji: "💰",
+      },
       // 🔴 自售屋主認領（/fsbo）先不放：2026-12-28 他說「自售屋主認領先不要放給同事用，我還沒確認好」。
       //    等他說可以了再把下面這張卡片打開，不要自己加回去。
       // {

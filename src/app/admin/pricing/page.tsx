@@ -13,30 +13,13 @@
 import { redirect } from "next/navigation";
 import { getAdminCheckArgs, isCurrentUserAdmin } from "@/lib/admin-check";
 import { adminEmails } from "@/auth";
-import { AREA_LABEL, COORDS, PROJECTS } from "@/data/port-projects";
-import type { Community } from "@/lib/garbage-truck";
+import { pricingCommunities } from "@/lib/pricing-communities";
 import { Icon } from "@/app/admin/_ui/icons";
 import AdminGateNotice from "@/app/admin/appointments/AdminGateNotice";
 import PricingTool from "./PricingTool";
 import styles from "./pricing.module.css";
 
 export const dynamic = "force-dynamic";
-
-/** 建案地圖的建案 → 可以搜的社區（有座標的才收；別名另外算一筆） */
-function communities(): Community[] {
-  const out: Community[] = [];
-  const seen = new Set<string>();
-  for (const p of PROJECTS) {
-    const c = COORDS[p.id];
-    if (!c) continue;
-    for (const name of [p.name, p.alias]) {
-      if (!name || seen.has(`${name}|${p.area}`)) continue;
-      seen.add(`${name}|${p.area}`);
-      out.push({ name, area: AREA_LABEL[p.area], lat: c.lat, lng: c.lng });
-    }
-  }
-  return out;
-}
 
 export default async function PricingPage() {
   if (!process.env.AUTH_GOOGLE_ID || !process.env.AUTH_GOOGLE_SECRET) {
@@ -55,7 +38,7 @@ export default async function PricingPage() {
         </h1>
         <p className={styles.lede}>打地址或社區名，看周邊 300 公尺同類型的實價登錄，直接給開價數字與屋主實拿。</p>
       </header>
-      <PricingTool communities={communities()} />
+      <PricingTool communities={pricingCommunities()} />
     </div>
   );
 }
