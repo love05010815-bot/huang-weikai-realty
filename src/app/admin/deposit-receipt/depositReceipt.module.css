@@ -1,0 +1,165 @@
+/* /admin/deposit-receipt 的樣式。
+ *
+ * 操作區照後台規矩：顏色一律 var(--adm-*)，不寫死色碼。
+ *
+ * 🔴 三個例外，白底黑字是刻意寫死的，批次換色請跳過：
+ *    ① .paper（存檔那張圖的預覽）② .pad（簽名板）③ .reader（交給承租人讀的聲明書／收據）④ .shots（黑底燈箱）
+ *    這幾塊是「拿給客戶看、簽、存檔的紙」，深色版後台也必須是白紙黑字，存出來的圖才跟他簽的時候看到的一樣。
+ */
+
+.page { padding: 24px 18px 56px; }
+.head { margin-bottom: 16px; }
+.h1 { display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.lede { color: var(--adm-text-mute); font-size: 14px; margin: 0; line-height: 1.7; max-width: 760px; }
+.lede b { color: var(--adm-text-sub); }
+
+.wrap { display: flex; align-items: flex-start; gap: 20px; color: var(--adm-text); }
+.panel { flex: 0 0 400px; width: 400px; min-width: 0; }
+.stage { flex: 1 1 auto; min-width: 0; position: sticky; top: 12px; }
+
+@media (max-width: 1180px) {
+  .wrap { display: block; }
+  .panel { width: auto; max-width: 560px; margin-bottom: 20px; }
+  .stage { position: static; }
+}
+
+.card {
+  background: var(--adm-card);
+  border: 1px solid var(--adm-card-border);
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 14px;
+}
+.h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.h3 { font-size: 14px; margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--adm-divider); display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.count { font-size: 12px; font-weight: 400; color: var(--adm-text-mute); }
+.hint { color: var(--adm-text-mute); font-size: 13px; line-height: 1.7; margin: 0 0 10px; }
+.hint b { color: var(--adm-text-sub); }
+.soft { color: var(--adm-text-mute); font-size: 13px; line-height: 1.6; margin: 0 0 10px; }
+.ok { color: var(--adm-success); font-size: 13px; line-height: 1.6; margin: 10px 0 0; }
+.note {
+  font-size: 13px; line-height: 1.6; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(var(--adm-warn-rgb), 0.14); color: var(--adm-warn);
+  border: 1px solid rgba(var(--adm-warn-rgb), 0.35);
+}
+.note ul { margin: 4px 0 0; padding-left: 20px; }
+
+.lockBox {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px;
+  font-size: 13px; line-height: 1.6; margin: 0 0 12px; padding: 8px 10px; border-radius: 8px;
+  background: rgba(var(--adm-brand-rgb), 0.12); border: 1px solid rgba(var(--adm-brand-rgb), 0.35);
+}
+.linkBtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--adm-brand); text-decoration: underline; cursor: pointer; }
+
+.field { display: block; margin-bottom: 10px; min-width: 0; }
+.fieldLabel { display: block; font-size: 13px; color: var(--adm-text-sub); margin-bottom: 4px; }
+.input {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 40px;
+  border: 1px solid var(--adm-card-border-strong); border-radius: 8px;
+  padding: 8px 10px; font: inherit; font-size: 16px; /* 16px：iPhone 點輸入框才不會自動放大畫面 */
+  background: var(--adm-input); color: var(--adm-text);
+}
+.input:focus { outline: 2px solid var(--adm-brand); outline-offset: -1px; background: var(--adm-input-focus); }
+.input:disabled { opacity: 0.65; }
+.roc { display: block; font-size: 12px; color: var(--adm-text-mute); margin-top: 3px; min-height: 1.4em; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 12px; }
+.chip {
+  border: 1px solid var(--adm-card-border-strong); border-radius: 999px; background: transparent; color: var(--adm-text-sub);
+  font: inherit; font-size: 13px; padding: 5px 12px; cursor: pointer;
+}
+.chip:hover { background: var(--adm-card-hover); }
+
+.segRow { display: flex; gap: 6px; }
+.seg {
+  flex: 1 1 0; min-height: 40px; border: 1px solid var(--adm-card-border-strong); border-radius: 8px;
+  background: transparent; color: var(--adm-text-sub); font: inherit; font-size: 14px; cursor: pointer;
+}
+.seg:disabled { opacity: 0.65; cursor: default; }
+.segOn { background: var(--adm-brand); border-color: var(--adm-brand); color: var(--adm-on-accent); font-weight: 700; }
+
+.badge {
+  font-size: 12px; font-weight: 400; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--adm-card-border-strong); color: var(--adm-text-mute);
+}
+.badgeDone { border-color: var(--adm-success); color: var(--adm-success); font-weight: 700; }
+
+.primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  box-sizing: border-box; width: 100%; min-height: 46px; border: 0; border-radius: 10px;
+  background: var(--adm-brand); color: var(--adm-on-accent); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.primary:disabled { background: var(--adm-btn-muted); color: var(--adm-text-mute); cursor: default; }
+.ghost {
+  box-sizing: border-box; width: 100%; min-height: 40px; margin-top: 10px; border: 1px solid var(--adm-card-border-strong); border-radius: 10px;
+  background: transparent; color: var(--adm-text-sub); font: inherit; font-size: 14px; cursor: pointer;
+}
+
+/* ---------- 預覽 ---------- */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.tab {
+  border: 1px solid var(--adm-card-border-strong); border-radius: 999px; background: transparent; color: var(--adm-text-sub);
+  font: inherit; font-size: 13px; padding: 6px 14px; cursor: pointer;
+}
+.tabOn { background: var(--adm-brand); border-color: var(--adm-brand); color: var(--adm-on-accent); font-weight: 700; }
+.paper { max-width: 860px; background: #fff; border: 1px solid var(--adm-card-border); border-radius: 6px; overflow: hidden; }
+.paper img { display: block; width: 100%; height: auto; }
+.paperWait { padding: 60px 16px; text-align: center; color: #777; font-size: 14px; }
+
+/* ---------- 交給承租人讀的畫面（聲明書／收據）：白底黑字寫死 ---------- */
+.reader {
+  position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
+  background: #fff; color: #111;
+}
+.readerBody { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 20px 18px 24px; font-size: 16px; line-height: 1.85; }
+.readerBody > * { max-width: 720px; margin-left: auto; margin-right: auto; }
+/* 只設上下：寫成 margin 簡寫會把上一行的左右 auto 蓋掉，段落就不置中了 */
+.readerBody p { margin-top: 0; margin-bottom: 12px; }
+.readerTitle { font-size: 20px; text-align: center; margin-top: 0; margin-bottom: 14px; }
+.readerItem b { display: block; }
+.readerItem p { padding-left: 1.2em; }
+.agree {
+  display: flex; align-items: flex-start; gap: 10px; margin-top: 8px; padding: 12px; border: 2px solid #111; border-radius: 10px; font-weight: 700; cursor: pointer;
+}
+.agree input { flex: 0 0 auto; width: 24px; height: 24px; margin: 4px 0 0; }
+.reviewImg { display: block; width: 100%; height: auto; border: 1px solid #bbb; }
+.readerBar, .padBar {
+  flex: 0 0 auto; display: flex; gap: 8px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #ccc; background: #f4f4f4;
+}
+.padBtn {
+  flex: 1 1 0; min-height: 48px; border: 1px solid #888; border-radius: 10px; background: #fff; color: #111;
+  font: inherit; font-size: 15px; cursor: pointer;
+}
+.padBtn:disabled { opacity: 0.4; cursor: default; }
+.padOk { flex: 1.4 1 0; background: #c40000; border-color: #c40000; color: #fff; font-weight: 700; }
+
+/* ---------- 簽名板：白底黑字寫死 ---------- */
+.pad { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column; background: #fff; color: #111; }
+.padHead { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 8px; font-size: 16px; }
+.padHead span { font-size: 13px; color: #555; }
+.padArea { flex: 1 1 auto; position: relative; margin: 0 12px 10px; border: 2px dashed #999; border-radius: 12px; overflow: hidden; min-height: 180px; }
+/* touch-action:none —— 沒有這行，手指一動瀏覽器就拿去捲頁面，簽名只剩一個點 */
+.padCanvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.padLine { position: absolute; left: 8%; right: 8%; bottom: 28%; border-bottom: 1px solid #bbb; pointer-events: none; }
+.padGhost { position: absolute; left: 0; right: 0; bottom: 34%; text-align: center; font-size: 22px; color: #ccc; pointer-events: none; }
+
+/* ---------- 存成圖片的結果（黑底燈箱，底色與白字寫死） ---------- */
+.shots {
+  position: fixed; inset: 0; z-index: 1000; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  box-sizing: border-box; padding: 12px 12px 40px; background: #111; color: #fff;
+}
+.shotsBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 15px; }
+.shotsClose {
+  flex: 0 0 auto; min-height: 40px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 10px;
+  background: transparent; color: #fff; font: inherit; font-size: 14px; cursor: pointer;
+}
+.shotsMsg { font-size: 13px; line-height: 1.6; margin: 0 0 10px; }
+.shotsActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.shotsBtn {
+  flex: 1 1 220px; min-height: 46px; border: 0; border-radius: 10px; background: #fff; color: #111; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.shot { margin: 16px auto 0; max-width: 720px; }
+.shot img { display: block; width: 100%; height: auto; background: #fff; -webkit-touch-callout: default; user-select: auto; }
+.shot figcaption { margin-top: 6px; font-size: 14px; text-align: center; color: rgba(255, 255, 255, 0.85); }
+.shot a { color: #fff; font-weight: 700; }

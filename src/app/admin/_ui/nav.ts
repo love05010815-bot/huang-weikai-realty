@@ -78,6 +78,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: "/admin/rental-sheet", label: "租件圖片排版", icon: "image" },
       // 隔成套房的透天：填每間月租金＋開價 → 投報率（月租合計 ×12 ÷ 開價），排成 A4 列印／存 PDF 給買方。純前端、存 localStorage、不進資料庫。
       { href: "/admin/yield", label: "套房投報率試算", icon: "chart" },
+      // 房屋租賃定金收據：現場填好，承租人先簽「電子簽名同意聲明書」再在螢幕上簽收據，存成三張圖雙方留底。純前端，承租人個資與簽名不上傳、不進資料庫。
+      { href: "/admin/deposit-receipt", label: "定金收據（線上簽名）", icon: "file" },
     ],
   },
   {
