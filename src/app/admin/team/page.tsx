@@ -60,7 +60,7 @@ export default async function TeamAdminPage() {
         <ul className={styles.plain}>
           <li>
             到 <Link className={styles.inlineLink} href="/admin/match">買方資料建檔</Link> 的「同事」分頁按<b>「停用（離職）」</b>：他的入口連結立刻失效，
-            買方建檔、自售屋主認領、租件圖片排版、外掛安裝檔一次全部收回，他所有的手機電腦下一次打開就進不來。
+            買方建檔、租件圖片排版、外掛安裝檔一次全部收回，他所有的手機電腦下一次打開就進不來。
           </li>
           <li>新同事也在那裡新增，新增完回這一頁複製他的入口連結。</li>
           <li>連結外流了：在那裡按「重新產生連結」，舊的立刻失效，再回這一頁複製新的給他。</li>

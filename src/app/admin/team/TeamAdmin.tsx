@@ -22,7 +22,7 @@ export default function TeamAdmin({ rows }: { rows: TeamLinkRow[] }) {
   };
 
   const lineMsg = (r: TeamLinkRow) =>
-    `【店內工具】${r.name}，這是你個人的工具入口，買方建檔、自售屋主、租件排版、591／FB 外掛都在裡面，以後有新工具我會直接加在這一頁：\n${r.url}\n手機、電腦都能開，可以加到手機桌面。這條連結是你個人的，請不要轉給別人。`;
+    `【店內工具】${r.name}，這是你個人的工具入口，買方建檔、租件排版、591／FB 外掛都在裡面，以後有新工具我會直接加在這一頁：\n${r.url}\n手機、電腦都能開，可以加到手機桌面。這條連結是你個人的，請不要轉給別人。`;
 
   const label = (id: string, text: string) => (copied === id ? "已複製 ✓" : copied === `${id}-fail` ? "複製失敗，請手動選取" : text);
   const active = rows.filter((r) => r.active && !r.self).length;

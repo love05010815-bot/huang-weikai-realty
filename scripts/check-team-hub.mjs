@@ -66,7 +66,9 @@ t("檔案清單：只收 Blob 網址、只收認得的那兩格、缺欄位整�
 
 t("工具清單：id 不重複、沒有後台網址、沒有電話或金鑰、連過去的頁面真的存在", () => {
   const tools = TEAM_GROUPS.flatMap((g) => g.tools);
-  assert.ok(tools.length >= 5);
+  assert.ok(tools.length >= 3);
+  // 2026-12-28 他說「自售屋主認領先不要放給同事用，我還沒確認好」—— 等他點頭才能拿掉這一行
+  assert.equal(tools.some((x) => x.kind === "personal" && x.path === "/fsbo"), false, "自售屋主認領還不能放進同事入口");
   assert.equal(new Set(tools.map((x) => x.id)).size, tools.length);
   const hrefs = [...tools.flatMap((x) => (x.kind === "open" ? [x.href] : x.kind === "personal" ? [x.path] : [])), ...TEAM_PUBLIC_LINKS.map((l) => l.href)];
   for (const h of hrefs) {
