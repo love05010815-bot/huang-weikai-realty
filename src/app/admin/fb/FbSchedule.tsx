@@ -238,10 +238,13 @@ export default function FbSchedule(props: FbScheduleProps) {
       <section className={`${styles.card} ${sched.on ? "" : styles.warnCard}`}>
         <div className={styles.between}>
           <h2 className={styles.h2}>⏰ 排程自動發文</h2>
-          <label className={styles.checkItem}>
-            <input type="checkbox" checked={sched.on} onChange={(e) => mutate((cur) => ({ ...cur, on: e.target.checked }))} />
-            <b>{sched.on ? "已開啟" : "已關閉（下面排的都不會發）"}</b>
-          </label>
+          {/* 2026-12-28 原本是「□ 已關閉」的勾選框：他看成「已關閉沒打勾＝沒關」，排程一整天沒跑。改成狀態＋一顆寫明動作的按鈕。 */}
+          <span>
+            <b className={sched.on ? styles.okText : styles.warnText}>{sched.on ? "🟢 排程開著，時間到會自己發" : "⛔ 排程現在是關的，下面排的都不會發"}</b>{" "}
+            <button type="button" className={sched.on ? styles.btnSm : styles.run} onClick={() => mutate((cur) => ({ ...cur, on: !cur.on }))}>
+              {sched.on ? "關掉排程" : "▶ 開啟排程"}
+            </button>
+          </span>
         </div>
         <p className={styles.hint}>
           時間到了會自己開始發，發到該身分底下<b>全部啟用的社團</b>，照「設定」裡的間隔與每日上限。

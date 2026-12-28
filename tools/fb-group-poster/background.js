@@ -102,6 +102,23 @@ async function saveJob(job) {
   await chrome.storage.session.set({ [JOB_KEY]: job });
 }
 
+/**
+ * 這一批是不是真的還在跑。2026-12-28 他截圖：後台寫「現在有一批正在跑」，實際上沒有在跑，排程一直等它。
+ * 進度存在 chrome.storage.local（關 Chrome 也留著），任務存在 session（關 Chrome 就沒了）：
+ * Chrome 關掉重開、或跑到一半把那個 Facebook 分頁關了，進度會永遠停在 running。
+ * 後台來問進度時順便查：任務不見了、或它的分頁已經不在 → 不算在跑，進度改成 stopped（已發的照樣寫進發佈紀錄）。
+ */
+async function jobAlive(job) {
+  if (!job) return false;
+  if (job.tabId == null) return true; // 剛開始、分頁還沒開出來
+  try {
+    await chrome.tabs.get(job.tabId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function openGroup(job) {
   const g = job.groups[job.index];
   if (job.tabId != null) {
@@ -618,18 +635,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   if (msg.type === "fbq:del-progress-get") {
     return reply(async () => {
-      const prog = (await chrome.storage.local.get(DELPROG_KEY))[DELPROG_KEY] || null;
+      let prog = (await chrome.storage.local.get(DELPROG_KEY))[DELPROG_KEY] || null;
       const job = await getDelJob();
-      return { ok: true, progress: prog, running: !!job };
+      const alive = await jobAlive(job);
+      if (!alive && prog && prog.status === "running") {
+        await chrome.storage.session.remove(DELJOB_KEY);
+        prog = await setDelProgress({ status: "stopped", finishedAt: Date.now() });
+      }
+      return { ok: true, progress: prog, running: alive };
     });
   }
 
   // 後台重新整理後要目前進度
   if (msg.type === "fbq:progress-get") {
     return reply(async () => {
-      const prog = (await chrome.storage.local.get(PROGRESS_KEY))[PROGRESS_KEY] || null;
+      let prog = (await chrome.storage.local.get(PROGRESS_KEY))[PROGRESS_KEY] || null;
       const job = await getJob();
-      return { ok: true, progress: prog, running: !!job };
+      const alive = await jobAlive(job);
+      if (!alive && prog && prog.status === "running") {
+        await chrome.storage.session.remove(JOB_KEY);
+        prog = await setProgress({ status: "stopped", finishedAt: Date.now() });
+      }
+      return { ok: true, progress: prog, running: alive };
     });
   }
 

@@ -334,13 +334,20 @@ export default function FbGroupManager({
       if (ev.data.type === "fbq:progress") {
         const p: Progress | null = ev.data.progress;
         setProgress(p);
-        setRunning(!!p && p.status === "running");
+        // 2026-12-28 他截圖：排程寫「現在有一批正在跑」，實際上沒在跑。進度（storage.local）關 Chrome 也留著，
+        // 任務（storage.session）關 Chrome 就沒了 → 進度永遠停在 running，排程一直等它。
+        // 外掛回「其實沒有任務」（running === false，只有主動問才會帶）就不算在跑，順手叫外掛把進度收掉（已發的照樣寫進發佈紀錄）。
+        const stale = !!p && p.status === "running" && ev.data.running === false;
+        if (stale) window.postMessage({ type: "fbq:stop" }, window.location.origin);
+        setRunning(!!p && p.status === "running" && !stale);
       } else if (ev.data.type === "fbq:scan-state") {
         setScan((ev.data.scan as ScanState | null) || null);
       } else if (ev.data.type === "fbq:del-progress") {
         const p: Progress | null = ev.data.progress;
         setDelProgress(p);
-        setDelRunning(!!p && p.status === "running");
+        const stale = !!p && p.status === "running" && ev.data.running === false;
+        if (stale) window.postMessage({ type: "fbq:del-stop" }, window.location.origin);
+        setDelRunning(!!p && p.status === "running" && !stale);
       }
     }
     window.addEventListener("message", onMsg);
@@ -350,6 +357,16 @@ export default function FbGroupManager({
     window.postMessage({ type: "fbq:del-progress-get" }, window.location.origin);
     return () => window.removeEventListener("message", onMsg);
   }, []);
+
+  // 畫面寫「正在跑」的時候每分鐘跟外掛對一次：那一批其實已經不在了（Chrome 重開過、Facebook 分頁被關掉）就收掉，排程才不會空等
+  useEffect(() => {
+    if (!running && !delRunning) return;
+    const t = window.setInterval(() => {
+      if (running) window.postMessage({ type: "fbq:progress-get" }, window.location.origin);
+      if (delRunning) window.postMessage({ type: "fbq:del-progress-get" }, window.location.origin);
+    }, 60_000);
+    return () => window.clearInterval(t);
+  }, [running, delRunning]);
 
   // 刪除那一批：外掛學到身分的 FB 成員代號就記到身分上（下一批直接開「成員在此社團的貼文」頁，不用再搜）
   useEffect(() => {
