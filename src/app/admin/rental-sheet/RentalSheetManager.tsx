@@ -12,11 +12,13 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from "r
 import { flushSync } from "react-dom";
 import { Icon } from "@/app/admin/_ui/icons";
 import {
+  ADMIN_LAYOUTS,
   MAX_PHOTOS,
   defaultCats,
   emptyDraft,
   layoutTable,
   newId,
+  photoPages,
   reviveDraft,
   type RentalCat,
   type RentalDraft,
@@ -25,7 +27,7 @@ import {
 } from "@/lib/rental-sheet";
 import styles from "./rentalSheet.module.css";
 
-const STORE_KEY = "rental-sheet-draft-v1";
+const ADMIN_STORE_KEY = "rental-sheet-draft-v1";
 const MAX_SIDE = 1800;
 
 /** 把使用者選的檔案縮成 JPEG blob URL。讀不了（例如 iPhone 的 HEIC）就丟錯，由呼叫端講清楚。 */
@@ -46,7 +48,18 @@ async function fileToUrl(file: File): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
-export default function RentalSheetManager() {
+/**
+ * layouts：這一頁給選的張數。後台不傳＝6／8；同事用的公開版傳 6／8／16。
+ * storeKey：草稿存 localStorage 的鍵。兩個版本要分開存 —— 他自己的瀏覽器兩頁都會開，
+ *           共用一個鍵的話，同事版選了 16 張，回後台就讀到後台沒有的版面。
+ */
+export default function RentalSheetManager({
+  layouts = ADMIN_LAYOUTS,
+  storeKey = ADMIN_STORE_KEY,
+}: {
+  layouts?: RentalLayout[];
+  storeKey?: string;
+} = {}) {
   const [draft, setDraft] = useState<RentalDraft>(emptyDraft);
   const [photos, setPhotos] = useState<(string | null)[]>(() => Array(MAX_PHOTOS).fill(null));
   const [photoMsg, setPhotoMsg] = useState("");
@@ -61,8 +74,8 @@ export default function RentalSheetManager() {
   // 讀回上次的文字草稿（照片不存）
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (raw) setDraft(reviveDraft(JSON.parse(raw)));
+      const raw = localStorage.getItem(storeKey);
+      if (raw) setDraft(reviveDraft(JSON.parse(raw), layouts));
     } catch {
       /* 讀不到就用空白的 */
     }
@@ -72,7 +85,7 @@ export default function RentalSheetManager() {
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(draft));
+      localStorage.setItem(storeKey, JSON.stringify(draft));
     } catch {
       /* 存不進去不影響這次使用 */
     }
@@ -222,6 +235,7 @@ export default function RentalSheetManager() {
   }
 
   const table = layoutTable(draft.cats);
+  const pages = photoPages(shown);
   const checkedCount = draft.cats.reduce((n, c) => n + c.items.filter((i) => i.on).length, 0);
   const fitClass = draft.fit === "contain" ? styles.imgContain : styles.imgCover;
 
@@ -241,7 +255,7 @@ export default function RentalSheetManager() {
             />
           </label>
           <div className={styles.segRow}>
-            {([6, 8] as RentalLayout[]).map((n) => (
+            {layouts.map((n) => (
               <button
                 key={n}
                 type="button"
@@ -254,7 +268,7 @@ export default function RentalSheetManager() {
             ))}
           </div>
           {hiddenCount > 0 && (
-            <p className={styles.note}>第 7、8 格還有 {hiddenCount} 張照片沒顯示，切回「8 張照片」就會出現。</p>
+            <p className={styles.note}>後面的格子還有 {hiddenCount} 張照片沒顯示，切回張數比較多的版面就會出現。</p>
           )}
           <div className={styles.segRow}>
             <button
@@ -372,7 +386,7 @@ export default function RentalSheetManager() {
           </button>
           <button type="button" className={styles.ghost} onClick={resetAll}>清空，換下一間</button>
           <p className={styles.hint}>
-            A4 直式兩頁：第 1 頁照片、第 2 頁項目列表與簽名欄。列印視窗裡「頁首及頁尾」請取消勾選。
+            A4 直式{pages.length + 1 === 2 ? "兩" : "三"}頁：{pages.length === 1 ? "第 1 頁" : "前 2 頁"}照片、最後一頁項目列表與簽名欄。列印視窗裡「頁首及頁尾」請取消勾選。
           </p>
         </section>
       </div>
@@ -380,10 +394,11 @@ export default function RentalSheetManager() {
       {/* ================= 紙本預覽（印出來的就是這一塊） ================= */}
       <div className={styles.stage}>
         <div className={styles.sheet} id="rental-sheet">
-          <div className={styles.paper}>
+          {pages.map((pg, pi) => (
+          <div key={pg.start} className={`${styles.paper} ${pi > 0 ? styles.paper2 : ""}`}>
             <div className={styles.title}>房屋內部傢俱項目</div>
-            <div className={`${styles.photos} ${shown === 8 ? styles.photos8 : styles.photos6}`}>
-              {Array.from({ length: shown }, (_, i) => (
+            <div className={`${styles.photos} ${pg.count > 6 ? styles.photos8 : styles.photos6}`}>
+              {Array.from({ length: pg.count }, (_, k) => pg.start + k).map((i) => (
                 <div key={i} className={styles.cell}>
                   <input
                     className={styles.cap}
@@ -428,6 +443,7 @@ export default function RentalSheetManager() {
               ))}
             </div>
           </div>
+          ))}
 
           <div className={`${styles.paper} ${styles.paper2}`}>
             <div className={styles.title}>項目列表</div>

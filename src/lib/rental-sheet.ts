@@ -15,9 +15,24 @@
 
 export type RentalItem = { id: string; name: string; qty: string; on: boolean };
 export type RentalCat = { id: string; name: string; items: RentalItem[] };
-export type RentalLayout = 6 | 8;
+export type RentalLayout = 6 | 8 | 16;
 
-export const MAX_PHOTOS = 8;
+/** 草稿裡照片說明存幾格（＝所有版本裡最多的張數）。實際給選幾張由各頁傳進來的 layouts 決定。 */
+export const MAX_PHOTOS = 16;
+/** 一張 A4 最多放幾張照片；16 張版＝兩頁各 8 張。 */
+export const PHOTOS_PER_PAGE = 8;
+/** 後台（他本人）只有 6／8；同事用的公開版 /rental-sheet 多一個 16（2026-12-28 他指定「同事版改 16 張，我的不變動」）。 */
+export const ADMIN_LAYOUTS: RentalLayout[] = [6, 8];
+export const TEAM_LAYOUTS: RentalLayout[] = [6, 8, 16];
+
+/** 把照片格切成一頁一頁（每頁最多 8 格）：6 → [6]、8 → [8]、16 → [8, 8]。回傳每頁的起始格與格數。 */
+export function photoPages(layout: RentalLayout): { start: number; count: number }[] {
+  const pages: { start: number; count: number }[] = [];
+  for (let start = 0; start < layout; start += PHOTOS_PER_PAGE) {
+    pages.push({ start, count: Math.min(PHOTOS_PER_PAGE, layout - start) });
+  }
+  return pages;
+}
 export const MAX_COLS = 5;
 
 /** [分類, [品項, 數量][]]。品項與數量寫法都是從他那份 Excel 的 22 張工作表整理出來的。 */
@@ -98,7 +113,7 @@ export function emptyDraft(): RentalDraft {
 }
 
 /** localStorage 讀回來的東西不能信：欄位缺了、型別不對一律補回預設，不讓畫面炸掉。 */
-export function reviveDraft(raw: unknown): RentalDraft {
+export function reviveDraft(raw: unknown, layouts: RentalLayout[] = ADMIN_LAYOUTS): RentalDraft {
   const base = emptyDraft();
   if (!raw || typeof raw !== "object") return base;
   const o = raw as Record<string, unknown>;
@@ -120,7 +135,8 @@ export function reviveDraft(raw: unknown): RentalDraft {
     : base.cats;
   return {
     name: str(o.name),
-    layout: o.layout === 8 ? 8 : 6,
+    // 存的版面不在這一頁允許的清單裡（例如同事版存了 16、拿到只有 6／8 的後台讀）→ 退回第一個
+    layout: layouts.includes(o.layout as RentalLayout) ? (o.layout as RentalLayout) : layouts[0],
     fit: o.fit === "contain" ? "contain" : "cover",
     captions,
     cats: cats.length > 0 ? cats : base.cats,

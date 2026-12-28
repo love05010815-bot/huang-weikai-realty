@@ -2,7 +2,7 @@
  * npm run check:rental-sheet —— 租件圖片排版的排版規則（src/lib/rental-sheet.ts）。
  */
 import assert from "node:assert/strict";
-import { defaultCats, emptyDraft, layoutTable, printableCats, reviveDraft, MAX_PHOTOS } from "../src/lib/rental-sheet.ts";
+import { defaultCats, emptyDraft, layoutTable, photoPages, printableCats, reviveDraft, ADMIN_LAYOUTS, MAX_PHOTOS, TEAM_LAYOUTS } from "../src/lib/rental-sheet.ts";
 
 let n = 0;
 const t = (name, fn) => {
@@ -66,6 +66,21 @@ t("草稿讀回：壞資料補回預設、不炸", () => {
   assert.deepEqual({ ...d.cats[0].items[0], id: "" }, { id: "", name: "y", qty: "", on: false });
   assert.equal(d.note, "");
   assert.equal(reviveDraft({ cats: [] }).cats.length, emptyDraft().cats.length);
+});
+
+t("版面：後台只有 6／8，同事版多 16；16 張切成兩頁各 8 張", () => {
+  assert.deepEqual(ADMIN_LAYOUTS, [6, 8]);
+  assert.deepEqual(TEAM_LAYOUTS, [6, 8, 16]);
+  assert.deepEqual(photoPages(6), [{ start: 0, count: 6 }]);
+  assert.deepEqual(photoPages(8), [{ start: 0, count: 8 }]);
+  assert.deepEqual(photoPages(16), [{ start: 0, count: 8 }, { start: 8, count: 8 }]);
+  assert.equal(MAX_PHOTOS, 16);
+});
+
+t("草稿存了 16 張：同事版讀得回來，後台讀到就退回 6（後台不變動）", () => {
+  assert.equal(reviveDraft({ layout: 16 }, TEAM_LAYOUTS).layout, 16);
+  assert.equal(reviveDraft({ layout: 16 }).layout, 6);
+  assert.equal(reviveDraft({ layout: 8 }).layout, 8);
 });
 
 console.log(`\ncheck:rental-sheet 全部通過（${n} 項）`);
