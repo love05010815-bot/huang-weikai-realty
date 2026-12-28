@@ -3,6 +3,10 @@
  * 後台「買方資料建檔 → 同事」分頁（2026-10-20 他說「建立同事的這個連結一併同步到這裡」）。
  * 跟本人建檔頁的「同事」頁同一份資料、同一套動作（lib/match/colleague-ops.ts）：新增、編輯、停用／重新啟用、重新產生連結、刪除。
  * 在哪一邊改，另一邊重新整理就看得到。
+ *
+ * 2026-12-28 他說「目前建立在後台的同事連結幫我改到後台同事工具入口裡面」→ 這個元件現在掛在 /admin/team（linkMode="team"）：
+ * 顯示與複製的是**同事工具入口的個人連結** /team?key=…（同一把金鑰；買方建檔在入口裡面），多一顆「複製整段 LINE 訊息」。
+ * 「買方資料建檔」的「同事」分頁只剩一句話指過來。檔案留在原位沒搬（多視窗共用 repo，不搬檔）。
  */
 import { useState } from "react";
 import { CHIP, CIS, cisCard } from "@/app/admin/_components/cis";
@@ -29,7 +33,14 @@ function Tag({ tone, children }: { tone: keyof typeof CHIP; children: React.Reac
 
 type EditState = { id: string; name: string; phone: string; line: string };
 
-export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueRow[] }) {
+/** 入口連結跟買方建檔連結是同一把金鑰，只差路徑 */
+const teamUrlOf = (intakeUrl: string) => intakeUrl.replace("/intake?key=", "/team?key=");
+
+export default function ColleaguesAdmin({ initial, linkMode = "intake", hubName = "" }: { initial: IntakeColleagueRow[]; linkMode?: "intake" | "team"; hubName?: string }) {
+  const team = linkMode === "team";
+  const urlOf = (c: IntakeColleagueRow) => (team ? teamUrlOf(c.url) : c.url);
+  const lineMsgOf = (c: IntakeColleagueRow) =>
+    `【${hubName}】${c.name}，這是你個人的入口，買方建檔、租件排版、591／FB 外掛都在裡面，以後有新工具我會直接加在這一頁：\n${urlOf(c)}\n手機、電腦都能開，可以加到手機桌面。這條連結是你個人的，請不要轉給別人。`;
   const [rows, setRows] = useState(initial);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,7 +63,7 @@ export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueR
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    const r = await run(adminAddColleagueAction(form), (x) => `已新增「${"created" in x ? x.created.name : form.name}」。把他的連結用 LINE 私訊傳給他，請他照手冊「第一次設定」做。`);
+    const r = await run(adminAddColleagueAction(form), (x) => `已新增「${"created" in x ? x.created.name : form.name}」。${team ? "按他那一列的「複製整段 LINE 訊息」，私訊傳給他本人。" : "把他的連結用 LINE 私訊傳給他，請他照手冊「第一次設定」做。"}`);
     if (r) setForm({ name: "", phone: "", line: "" });
   }
 
@@ -64,7 +75,7 @@ export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueR
   }
 
   async function toggle(c: IntakeColleagueRow) {
-    if (c.active && !window.confirm(`停用「${c.name}」（離職）？他的連結立刻失效、手機通知也停；他名下 ${c.buyers} 位客人留在他那裡。`)) return;
+    if (c.active && !window.confirm(`停用「${c.name}」（離職）？他的連結立刻失效（工具入口、買方建檔、租件排版、外掛安裝檔都進不來）、手機通知也停；他名下 ${c.buyers} 位客人留在他那裡。`)) return;
     await run(adminSetColleagueAction(c.id, { active: !c.active }), () => (c.active ? `「${c.name}」已停用，舊連結不能用了。` : `「${c.name}」重新啟用了，這是新的連結，記得傳給他。`));
   }
 
@@ -79,10 +90,10 @@ export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueR
     await run(adminDeleteColleagueAction(c.id), (x) => `已刪掉「${c.name}」${"buyers" in x && x.buyers ? `，連同 ${x.buyers} 位客人、${x.viewings} 筆預約` : ""}。`);
   }
 
-  async function copy(c: IntakeColleagueRow) {
+  async function copy(c: IntakeColleagueRow, withMessage = false) {
     try {
-      await navigator.clipboard.writeText(c.url);
-      setMsg(`${c.name}的連結已複製，用 LINE 私訊傳給他本人，不要貼群組。`);
+      await navigator.clipboard.writeText(withMessage ? lineMsgOf(c) : urlOf(c));
+      setMsg(`${c.name}的${withMessage ? "整段訊息" : "連結"}已複製，用 LINE 私訊傳給他本人，不要貼群組。`);
     } catch {
       setMsg("這個瀏覽器不讓我複製，請自己選取連結文字複製。");
     }
@@ -91,7 +102,7 @@ export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueR
   return (
     <div>
       <p style={{ margin: "0 0 12px", color: CIS.textMute, fontSize: 12 }}>
-        每位同事一條自己的連結（等同密碼，只私訊給本人）。這裡跟你手機建檔頁的「同事」是同一份資料，兩邊改都會同步。
+        {team ? "每位同事一條自己的入口連結（等同密碼，只私訊給本人），手機、電腦都能開、不限台數。離職就按「停用」，他所有裝置立刻進不來。" : "每位同事一條自己的連結（等同密碼，只私訊給本人）。"}這裡跟你手機建檔頁的「同事」是同一份資料，兩邊改都會同步。
       </p>
       {msg && <p style={{ margin: "0 0 12px", padding: "10px 12px", borderRadius: 10, background: "rgba(var(--adm-brand-rgb), 0.12)", border: `1px solid ${CIS.cardBorder}`, fontSize: 13 }}>{msg}</p>}
 
@@ -135,7 +146,7 @@ export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueR
                 <span>{fmtDay(c.createdAt)} 加入</span>
               </div>
               {c.active ? (
-                <p style={{ margin: "8px 0", fontSize: 12, color: CIS.textMute, wordBreak: "break-all" }}>{c.url}</p>
+                <p style={{ margin: "8px 0", fontSize: 12, color: CIS.textMute, wordBreak: "break-all" }}>{urlOf(c)}</p>
               ) : (
                 <p style={{ margin: "8px 0", fontSize: 12, color: CIS.textMute }}>（已停用：舊連結已失效；重新啟用會給一條新連結）</p>
               )}
@@ -173,6 +184,11 @@ export default function ColleaguesAdmin({ initial }: { initial: IntakeColleagueR
                   {c.active && (
                     <button type="button" style={btnPrimary} onClick={() => copy(c)} disabled={busy}>
                       複製連結
+                    </button>
+                  )}
+                  {c.active && team && (
+                    <button type="button" style={btn} onClick={() => copy(c, true)} disabled={busy}>
+                      複製整段 LINE 訊息
                     </button>
                   )}
                   <button type="button" style={btn} onClick={() => toggle(c)} disabled={busy}>

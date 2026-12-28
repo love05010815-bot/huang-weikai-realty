@@ -7,7 +7,7 @@
  * ⚠️ 只 import config；lib/team-hub.ts 有資料庫，不能進這裡。
  */
 import { useEffect } from "react";
-import type { TeamGroup, TeamTool } from "@/config/team-tools";
+import { TEAM_HUB_NAME_PARTS, type TeamGroup, type TeamTool } from "@/config/team-tools";
 import styles from "./team.module.css";
 
 export type ExtInfo = { version: string; day: string };
@@ -79,7 +79,10 @@ export default function TeamHub({
   return (
     <main className={styles.hub}>
       <header className={styles.head}>
-        <h1 className={styles.h1}>同事工具</h1>
+        <h1 className={styles.h1}>
+        <span className={styles.namePart}>{TEAM_HUB_NAME_PARTS[0]}</span>
+        <span className={styles.namePart}>{TEAM_HUB_NAME_PARTS[1]}</span>
+      </h1>
         <p className={styles.lede}>
           <b>{myName}</b>，店裡共用的工具都在這一頁，以後有新的也會直接加在這裡。把這一頁加到手機桌面或書籤就好，手機、電腦都能用。
         </p>

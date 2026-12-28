@@ -28,7 +28,9 @@
   display: flex; flex-direction: column; align-items: stretch; gap: 12px;
 }
 .gateMark { font-size: 44px; line-height: 1; }
-.gateTitle { font-size: 24px; font-weight: 700; margin: 4px 0 0; }
+.gateTitle { font-size: 22px; font-weight: 700; margin: 4px 0 0; line-height: 1.4; }
+/* 名字分兩段，放不下時只在兩段中間換行 */
+.namePart { display: inline-block; }
 .gateText { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0 0 6px; }
 .gateText b { color: var(--ink); }
 .gateInput {
@@ -47,7 +49,7 @@
 /* ---------- 工具清單 ---------- */
 .hub { max-width: 760px; margin: 0 auto; }
 .head { padding: 28px 0 8px; }
-.h1 { font-size: 26px; font-weight: 700; margin: 0 0 6px; color: var(--navy-deep); }
+.h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px; color: var(--navy-deep); line-height: 1.4; }
 .lede { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0; }
 .lede b { color: var(--ink); }
 .warn {

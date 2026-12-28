@@ -14,7 +14,7 @@
  */
 import type { Metadata } from "next";
 import { OWNER } from "@/config/owner";
-import { TEAM_GROUPS, TEAM_PUBLIC_LINKS } from "@/config/team-tools";
+import { TEAM_GROUPS, TEAM_HUB_NAME, TEAM_HUB_SHORT_NAME, TEAM_PUBLIC_LINKS } from "@/config/team-tools";
 import { currentTeamMember, readFiles, type TeamMember } from "@/lib/team-hub";
 import { personalKeyFrom, type HubFiles } from "@/lib/team-hub-core";
 import TeamGate from "./TeamGate";
@@ -24,10 +24,10 @@ import styles from "./team.module.css";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "同事工具",
-  applicationName: "同事工具",
+  title: TEAM_HUB_NAME,
+  applicationName: TEAM_HUB_SHORT_NAME,
   robots: { index: false, follow: false },
-  appleWebApp: { capable: true, title: "同事工具", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: TEAM_HUB_SHORT_NAME, statusBarStyle: "default" },
 };
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ key?: string }> }) {

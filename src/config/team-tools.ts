@@ -14,6 +14,14 @@
  */
 import type { FileSlot } from "@/lib/team-hub-core";
 
+/**
+ * 入口的名字（2026-12-28 他指定：「同事工具」改成「太平洋房屋梧棲新市鎮店內小工具」）。
+ * 畫面上分兩段印，窄螢幕只會在兩段中間換行；手機桌面圖示底下放不下全名，用短的那個。
+ */
+export const TEAM_HUB_NAME_PARTS = ["太平洋房屋梧棲新市鎮", "店內小工具"] as const;
+export const TEAM_HUB_NAME = TEAM_HUB_NAME_PARTS.join("");
+export const TEAM_HUB_SHORT_NAME = "店內小工具";
+
 export type TeamTool =
   | { id: string; kind: "open"; title: string; desc: string; href: string; emoji: string }
   | { id: string; kind: "personal"; title: string; desc: string; path: "/intake" | "/fsbo"; emoji: string }

@@ -16,7 +16,6 @@ import { lineText, type LineVia } from "@/lib/match/line-via";
 import { SOURCE_LABEL, type Source } from "@/lib/match/merge";
 import type { SyncJob, SyncSummary } from "@/lib/match/sync";
 import type { IntakeColleagueRow } from "@/lib/match/intake";
-import ColleaguesAdmin from "./ColleaguesAdmin";
 import styles from "./match-admin.module.css";
 
 export type AdminViewing = {
@@ -431,7 +430,18 @@ export default function MatchAdmin({
         </div>
       )}
 
-      {tab === "colleagues" && <ColleaguesAdmin initial={colleagues} />}
+      {/* 2026-12-28 他說「同事連結改到後台同事工具入口裡面」：名單管理搬到 /admin/team。分頁留著指路，免得他照舊習慣點進來撲空。 */}
+      {tab === "colleagues" && (
+        <div style={{ ...cisCard, padding: 16 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>同事名單搬家了</div>
+          <p style={{ margin: "0 0 12px", fontSize: 13, color: CIS.textSub, lineHeight: 1.8 }}>
+            新增同事、複製連結、停用（離職）、重新產生連結，現在都在「同事工具入口」。目前 {colleagues.length} 位同事的資料都還在，沒有變。
+          </p>
+          <a href="/admin/team" style={{ display: "inline-block", padding: "9px 16px", borderRadius: 10, background: CIS.blue, color: "#fff", fontSize: 14, fontWeight: 700, textDecoration: "none" }}>
+            到同事工具入口
+          </a>
+        </div>
+      )}
 
       {tab === "sync" && (
         <div>

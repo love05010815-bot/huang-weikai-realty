@@ -23,7 +23,10 @@ export async function adminColleaguesAction(): Promise<Fail | { ok: true; rows: 
 export async function adminAddColleagueAction(input: { name: string; phone: string; line: string }): Promise<Fail | { ok: true; rows: IntakeColleagueRow[]; created: IntakeColleagueRow }> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   const r = await addColleagueOp(input);
-  if (r.ok) revalidatePath("/admin/match");
+  if (r.ok) {
+    revalidatePath("/admin/match");
+    revalidatePath("/admin/team");
+  }
   return r;
 }
 
@@ -33,20 +36,29 @@ export async function adminSetColleagueAction(
 ): Promise<Fail | { ok: true; rows: IntakeColleagueRow[] }> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   const r = await setColleagueOp(id, patch);
-  if (r.ok) revalidatePath("/admin/match");
+  if (r.ok) {
+    revalidatePath("/admin/match");
+    revalidatePath("/admin/team");
+  }
   return r;
 }
 
 export async function adminRotateColleagueKeyAction(id: string): Promise<Fail | { ok: true; rows: IntakeColleagueRow[] }> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   const r = await rotateColleagueOp(id);
-  if (r.ok) revalidatePath("/admin/match");
+  if (r.ok) {
+    revalidatePath("/admin/match");
+    revalidatePath("/admin/team");
+  }
   return r;
 }
 
 export async function adminDeleteColleagueAction(id: string): Promise<Fail | { ok: true; rows: IntakeColleagueRow[]; buyers: number; viewings: number }> {
   if (!(await isCurrentUserAdmin())) return DENIED;
   const r = await deleteColleagueOp(id);
-  if (r.ok) revalidatePath("/admin/match");
+  if (r.ok) {
+    revalidatePath("/admin/match");
+    revalidatePath("/admin/team");
+  }
   return r;
 }

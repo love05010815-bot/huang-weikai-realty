@@ -17,6 +17,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import RentalSheetManager from "@/app/admin/rental-sheet/RentalSheetManager";
 import { OWNER } from "@/config/owner";
+import { TEAM_HUB_SHORT_NAME } from "@/config/team-tools";
 import { currentTeamMember } from "@/lib/team-hub";
 import { TEAM_LAYOUTS } from "@/lib/rental-sheet";
 import styles from "./publicSheet.module.css";
@@ -48,10 +49,10 @@ export default async function PublicRentalSheetPage() {
           ) : (
             <>
               <p>
-                這是店內工具，請從你的<b>同事工具入口</b>進來（{OWNER.alias}傳給你的那條個人連結）。這台裝置開過一次入口，之後這一頁就能直接開。
+                這是店內工具，請從你的<b>「{TEAM_HUB_SHORT_NAME}」入口</b>進來（{OWNER.alias}傳給你的那條個人連結）。這台裝置開過一次入口，之後這一頁就能直接開。
               </p>
               <Link className={styles.lockedBtn} href="/team">
-                到同事工具入口
+                到{TEAM_HUB_SHORT_NAME}入口
               </Link>
             </>
           )}

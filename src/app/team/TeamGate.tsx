@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { teamSignInAction } from "@/lib/actions/team-hub";
+import { TEAM_HUB_NAME_PARTS } from "@/config/team-tools";
 import styles from "./team.module.css";
 
 export default function TeamGate({ initialKey, ownerAlias }: { initialKey: string; ownerAlias: string }) {
@@ -56,7 +57,10 @@ export default function TeamGate({ initialKey, ownerAlias }: { initialKey: strin
       <div className={styles.gateMark} aria-hidden>
         🧰
       </div>
-      <h1 className={styles.gateTitle}>同事工具</h1>
+      <h1 className={styles.gateTitle}>
+        <span className={styles.namePart}>{TEAM_HUB_NAME_PARTS[0]}</span>
+        <span className={styles.namePart}>{TEAM_HUB_NAME_PARTS[1]}</span>
+      </h1>
       <p className={styles.gateText}>
         請用{ownerAlias}傳給你的<b>個人連結</b>打開。這台裝置開過一次就會記得；換了手機或電腦，把那條連結貼在下面也可以。
       </p>
