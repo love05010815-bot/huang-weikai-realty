@@ -1,0 +1,44 @@
+/* /rental-sheet（公開版 租件圖片排版）的外框。
+ *
+ * 裡面的 RentalSheetManager 吃 --adm-* 變數，但那組變數只定義在後台外殼。
+ * 這裡補一份明亮版，值照抄 admin/_ui/adminShell.module.css 的 :root（後台調色時這裡要跟著改）。
+ * 只列元件實際用到的那幾個 —— 用 `grep -o "var(--adm-[a-z-]*)" rentalSheet.module.css | sort -u` 對。
+ */
+.page {
+  --adm-text: #241d1a;
+  --adm-text-sub: #4d4341;
+  --adm-text-mute: #7b6f6c;
+  --adm-card: rgba(38, 30, 27, 0.035);
+  --adm-card-hover: rgba(38, 30, 27, 0.06);
+  --adm-card-border: rgba(38, 30, 27, 0.1);
+  --adm-card-border-strong: #d9d0cc;
+  --adm-input: #ffffff;
+  --adm-input-focus: #ffffff;
+  --adm-brand: #e00000;
+  --adm-brand-rgb: 224, 0, 0;
+  --adm-brand-deep: #c40000;
+  --adm-brand-deeper: #a30000;
+  --adm-brand-soft: #c2474d;
+  --adm-warn: #b45309;
+  --adm-warn-rgb: 217, 119, 6;
+
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 24px 18px 56px;
+  background: #f4efec;
+  color: var(--adm-text);
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+}
+
+/* 這個專案的 globals.css 沒被引入，body 還帶瀏覽器預設的 8px 邊界；這一頁要滿版。 */
+:global(body):has(.page) { margin: 0; }
+
+.head { margin-bottom: 16px; }
+.h1 { font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.lede { color: var(--adm-text-mute); font-size: 14px; margin: 0; line-height: 1.7; max-width: 760px; }
+.lede b { color: var(--adm-text-sub); }
+
+@media print {
+  .head { display: none !important; }
+  .page { padding: 0 !important; min-height: 0 !important; background: none !important; }
+}
