@@ -73,7 +73,7 @@ export default function RentalSheetManager({
   const [extUrl, setExtUrl] = useState("");
   useEffect(() => {
     const ua = navigator.userAgent || "";
-    if (/Line//i.test(ua)) {
+    if (ua.includes(" Line/")) {
       setDevice("line");
       // LINE 看到這個參數會改用手機的 Safari／Chrome 開
       const u = new URL(window.location.href);

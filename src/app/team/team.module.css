@@ -1,13 +1,15 @@
-/* /team（同事工具入口）。不是後台頁，不吃 --adm-* 變數；顏色集中在 .page。配色跟同事版 /fsbo 同一組。 */
+/* /team（同事工具入口）。不是後台頁，不吃 --adm-* 變數；顏色集中在 .page。配色＝官網的太平洋紅。 */
 
 .page {
-  --navy: #1f3557;
-  --navy-deep: #16263f;
-  --ink: #1d2733;
-  --sub: #55616f;
-  --mute: #8591a0;
-  --line: #dde3ea;
-  --bg: #f3f5f8;
+  /* 2026-12-28 他說「介面改為跟官網一樣的紅色系」：主色＝太平洋紅 #e00000（官網 --pacific-red、後台 --adm-brand 同一個），底色用暖灰白。 */
+  --brand: #e00000;
+  --brand-deep: #c40000;
+  --brand-soft: #fdecec;
+  --ink: #241d1a;
+  --sub: #4d4341;
+  --mute: #7b6f6c;
+  --line: #e6dcd7;
+  --bg: #f7f2ef;
   --card: #ffffff;
   --bad: #b42318;
   --ok-bg: #e7f5ed;
@@ -16,6 +18,7 @@
   --warn-line: #f0d9a0;
 
   min-height: 100dvh; box-sizing: border-box; background: var(--bg); color: var(--ink);
+  border-top: 5px solid var(--brand); /* 最上面一條品牌紅 */
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
   padding: 0 16px 48px;
 }
@@ -37,9 +40,9 @@
   width: 100%; height: 52px; padding: 0 14px; font-size: 15px;
   border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
 }
-.gateInput:focus { outline: none; border-color: var(--navy); }
+.gateInput:focus { outline: none; border-color: var(--brand); }
 .gateBtn {
-  height: 52px; border: 0; border-radius: 12px; background: var(--navy); color: #fff;
+  height: 52px; border: 0; border-radius: 12px; background: var(--brand); color: #fff;
   font-size: 17px; font-weight: 700; cursor: pointer;
 }
 .gateBtn:disabled { opacity: 0.6; cursor: default; }
@@ -48,8 +51,8 @@
 
 /* ---------- 工具清單 ---------- */
 .hub { max-width: 760px; margin: 0 auto; }
-.head { padding: 28px 0 8px; }
-.h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px; color: var(--navy-deep); line-height: 1.4; }
+.head { padding: 24px 0 8px; }
+.h1 { font-size: 24px; font-weight: 700; margin: 0 0 6px; color: var(--ink); line-height: 1.4; }
 .lede { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0; }
 .lede b { color: var(--ink); }
 .warn {
@@ -58,7 +61,7 @@
 }
 
 .group { margin-top: 26px; }
-.h2 { font-size: 16px; font-weight: 700; margin: 0 0 4px; color: var(--navy); }
+.h2 { font-size: 16px; font-weight: 700; margin: 0 0 4px; color: var(--brand-deep); padding-left: 10px; border-left: 4px solid var(--brand); line-height: 1.3; }
 .hint { font-size: 13px; line-height: 1.7; color: var(--mute); margin: 0 0 4px; }
 .cards { display: grid; gap: 10px; margin-top: 10px; }
 
@@ -67,15 +70,15 @@
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
   color: inherit; text-decoration: none;
 }
-a.card:hover { border-color: var(--navy); }
-a.card:active { background: #eef2f7; }
+a.card:hover { border-color: var(--brand); }
+a.card:active { background: var(--brand-soft); }
 .cardExt { align-items: flex-start; }
 .emoji { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; font-size: 22px; }
 .cardBody { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .cardTitle { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cardDesc { font-size: 13px; line-height: 1.65; color: var(--sub); }
 .go {
-  flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: var(--navy); color: #fff;
+  flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: var(--brand); color: #fff;
   font-size: 14px; font-weight: 700; white-space: nowrap;
 }
 .ver { font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-bg); padding: 1px 8px; border-radius: 999px; }
@@ -83,18 +86,18 @@ a.card:active { background: #eef2f7; }
 .extActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .extBtn {
   display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 10px;
-  background: var(--navy); color: #fff; font-size: 14px; font-weight: 700; text-decoration: none; border: 1px solid var(--navy);
+  background: var(--brand); color: #fff; font-size: 14px; font-weight: 700; text-decoration: none; border: 1px solid var(--brand);
 }
-.extBtnGhost { background: var(--card); color: var(--navy); }
+.extBtnGhost { background: var(--card); color: var(--brand); }
 .extDay { font-size: 12px; color: var(--mute); }
 .extNone { font-size: 13px; color: var(--mute); margin-top: 4px; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .chip {
   padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
-  color: var(--navy); font-size: 14px; text-decoration: none;
+  color: var(--brand); font-size: 14px; text-decoration: none;
 }
-.chip:hover { border-color: var(--navy); }
+.chip:hover { border-color: var(--brand); }
 
 .foot { max-width: 760px; margin: 34px auto 0; font-size: 12px; color: var(--mute); text-align: center; }
 
