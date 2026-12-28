@@ -1,21 +1,15 @@
 "use client";
 /**
- * /admin/team 的操作區：授權碼、兩種連結的複製、換碼。
- * 每一顆按鈕的結果就印在那顆按鈕旁邊（整頁一行訊息等於沒訊息）。
+ * /admin/team 的名單：每位同事一列，複製他的個人入口連結／整段 LINE 訊息。
+ * 複製的結果就印在那一列的按鈕上（整頁一行訊息等於沒訊息）。停用的同事整列灰掉、不給連結。
  */
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { teamChangeCodeAction } from "@/lib/actions/team-hub";
 import styles from "./teamAdmin.module.css";
 
-export default function TeamAdmin({ code, updatedDay, url, urlWithCode }: { code: string; updatedDay: string; url: string; urlWithCode: string }) {
-  const router = useRouter();
+export type TeamLinkRow = { id: string; name: string; active: boolean; url: string; self: boolean };
+
+export default function TeamAdmin({ rows }: { rows: TeamLinkRow[] }) {
   const [copied, setCopied] = useState("");
-  const [custom, setCustom] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  // 換碼會讓所有同事要重新輸入，按第一次只是問、第二次才真的換
-  const [armed, setArmed] = useState(false);
 
   const copy = async (what: string, text: string) => {
     try {
@@ -27,102 +21,49 @@ export default function TeamAdmin({ code, updatedDay, url, urlWithCode }: { code
     }
   };
 
-  const lineMsg = `【店內工具】以後共用的工具都在這一頁，有新的我會直接加在裡面：\n${url}\n授權碼：${code}\n（輸入一次就會記得，可以加到手機桌面）`;
+  const lineMsg = (r: TeamLinkRow) =>
+    `【店內工具】${r.name}，這是你個人的工具入口，買方建檔、自售屋主、租件排版、591／FB 外掛都在裡面，以後有新工具我會直接加在這一頁：\n${r.url}\n手機、電腦都能開，可以加到手機桌面。這條連結是你個人的，請不要轉給別人。`;
 
-  const change = async () => {
-    if (!armed) {
-      setArmed(true);
-      setMsg(null);
-      return;
-    }
-    setBusy(true);
-    setMsg(null);
-    try {
-      const r = await teamChangeCodeAction(custom);
-      if (r.ok) {
-        setMsg({ ok: true, text: `已換成 ${r.code}。舊的授權碼與舊的一鍵連結都失效了，記得把新的丟到店群組。` });
-        setCustom("");
-        router.refresh();
-      } else setMsg({ ok: false, text: r.error || "沒換成功" });
-    } catch {
-      setMsg({ ok: false, text: "網路不穩，請再按一次" });
-    }
-    setArmed(false);
-    setBusy(false);
-  };
-
-  const CopyBtn = ({ id, text, label }: { id: string; text: string; label: string }) => (
-    <button type="button" className={styles.btn} onClick={() => void copy(id, text)}>
-      {copied === id ? "已複製 ✓" : copied === `${id}-fail` ? "複製失敗，請手動選取" : label}
-    </button>
-  );
+  const label = (id: string, text: string) => (copied === id ? "已複製 ✓" : copied === `${id}-fail` ? "複製失敗，請手動選取" : text);
+  const active = rows.filter((r) => r.active && !r.self).length;
 
   return (
-    <>
-      <section className={styles.box}>
-        <h2 className={styles.h2}>給同事的連結與授權碼</h2>
-
-        <div className={styles.field}>
-          <span className={styles.label}>目前的授權碼{updatedDay ? `（${updatedDay} 起）` : ""}</span>
-          <div className={styles.line}>
-            <code className={styles.code}>{code}</code>
-            <CopyBtn id="code" text={code} label="複製授權碼" />
-          </div>
-        </div>
-
-        <div className={styles.field}>
-          <span className={styles.label}>入口連結（同事自己輸入授權碼）</span>
-          <div className={styles.line}>
-            <code className={styles.url}>{url}</code>
-            <CopyBtn id="url" text={url} label="複製連結" />
-            <CopyBtn id="line" text={lineMsg} label="複製整段 LINE 訊息" />
-          </div>
-        </div>
-
-        <div className={styles.field}>
-          <span className={styles.label}>一鍵連結（授權碼已經在裡面，點了直接進去）</span>
-          <div className={styles.line}>
-            <code className={styles.url}>{urlWithCode}</code>
-            <CopyBtn id="url2" text={urlWithCode} label="複製一鍵連結" />
-          </div>
-          <p className={styles.note}>一鍵連結被轉傳出去，拿到的人就進得來；介意的話用上面那條、授權碼另外講。</p>
-        </div>
-
-        <a className={styles.preview} href={urlWithCode} target="_blank" rel="noopener">
-          看同事看到的畫面 ↗
-        </a>
-      </section>
-
-      <section className={styles.box}>
-        <h2 className={styles.h2}>換授權碼</h2>
-        <p className={styles.note}>
-          換了以後<b>所有同事都要重新輸入一次新的授權碼</b>（舊的立刻失效）。有人離職、或授權碼外流時才需要換。
-        </p>
-        <div className={styles.line}>
-          <input
-            className={styles.input}
-            value={custom}
-            onChange={(e) => {
-              setCustom(e.target.value);
-              setArmed(false);
-            }}
-            placeholder="自己訂一組（6 個字以上）；留空＝自動產生"
-            aria-label="新的授權碼"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={busy}
-          />
-          <button type="button" className={armed ? styles.btnDanger : styles.btn} onClick={() => void change()} disabled={busy}>
-            {busy ? "更換中…" : armed ? "確定要換（再按一次）" : "換授權碼"}
-          </button>
-          {armed && !busy ? (
-            <button type="button" className={styles.btnGhost} onClick={() => setArmed(false)}>
-              先不要
-            </button>
-          ) : null}
-        </div>
-        {msg ? <p className={msg.ok ? styles.msgOk : styles.msgBad}>{msg.text}</p> : null}
-      </section>
-    </>
+    <section className={styles.box}>
+      <h2 className={styles.h2}>每個人的入口連結</h2>
+      <p className={styles.note}>
+        啟用中的同事 {active} 位。連結就是他的身分：傳給本人就好，<b>不要貼到群組</b>。
+      </p>
+      <ul className={styles.people}>
+        {rows.map((r) => (
+          <li key={r.id} className={r.active ? styles.person : `${styles.person} ${styles.personOff}`}>
+            <div className={styles.personHead}>
+              <span className={styles.personName}>{r.name}</span>
+              <span className={r.active ? styles.tagOn : styles.tag}>{r.active ? "啟用中" : "已停用"}</span>
+            </div>
+            {r.active ? (
+              <>
+                <code className={styles.url}>{r.url}</code>
+                <div className={styles.line}>
+                  <button type="button" className={styles.btn} onClick={() => void copy(`${r.id}-url`, r.url)}>
+                    {label(`${r.id}-url`, "複製連結")}
+                  </button>
+                  {r.self ? (
+                    <a className={styles.btnGhost} href={r.url} target="_blank" rel="noopener">
+                      看同事看到的畫面 ↗
+                    </a>
+                  ) : (
+                    <button type="button" className={styles.btnGhost} onClick={() => void copy(`${r.id}-line`, lineMsg(r))}>
+                      {label(`${r.id}-line`, "複製整段 LINE 訊息")}
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className={styles.note}>連結已失效，他進不來了。要讓他回來，到「買方資料建檔 → 同事」重新啟用（會是一條新連結）。</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

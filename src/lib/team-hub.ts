@@ -1,83 +1,57 @@
 /**
  * 同事工具入口（/team）碰資料庫與 cookie 的那一半。規則在 team-hub-core.ts。
  *
- * 存在 appointment_config：
- *   team_hub        {"code","salt","updatedAt"}   共用授權碼（第一次打開後台 /admin/team 時自動產生）
- *   team_hub_files  {"post591":{…},"fb":{…}}      外掛的下載檔（npm run team:publish 寫進來）
+ * 身分＝個人金鑰（跟買方建檔 /intake 同一把，lib/match/intake-key.ts）。第一次用個人連結 /team?key=… 進來，
+ * 金鑰記進 httpOnly cookie，之後開 /team、/rental-sheet、下載外掛都認這個 cookie。
+ * **每一次都重新查金鑰**：他在後台停用同事（金鑰同時被換掉），那個人所有裝置下一次開就進不來。
+ *
+ * 外掛的下載檔記在 appointment_config 的 team_hub_files（npm run team:publish 寫進來）。
+ * （第一版的共用授權碼存在 team_hub 那一筆，已經沒有程式在讀。）
  *
  * ⚠️ 客戶端元件不要 import 這個檔（有資料庫）。
  */
 import { cookies } from "next/headers";
-import { SITE_URL } from "@/config/owner";
-import { getConfig, setConfig } from "@/lib/google-calendar";
-import {
-  TEAM_COOKIE,
-  TEAM_COOKIE_MAX_AGE,
-  codesMatch,
-  generateCode,
-  newSalt,
-  normalizeCode,
-  parseFiles,
-  parseSecret,
-  tokenFor,
-  tokenMatches,
-  type HubFiles,
-  type HubSecret,
-} from "./team-hub-core";
+import { OWNER, SITE_URL } from "@/config/owner";
+import { getConfig } from "@/lib/google-calendar";
+import { resolveIntakeActor } from "@/lib/match/intake-key";
+import { TEAM_COOKIE, TEAM_COOKIE_MAX_AGE, looksLikeKey, parseFiles, type HubFiles } from "./team-hub-core";
 
-const K_SECRET = "team_hub";
 const K_FILES = "team_hub_files";
 
-/** 讀設定；還沒設定過回 null（驗證不該順手把授權碼生出來） */
-export async function readSecret(): Promise<HubSecret | null> {
-  return parseSecret(await getConfig(K_SECRET));
+/** 入口認出來的人。key 只在伺服器與他自己的瀏覽器之間走。 */
+export type TeamMember = { key: string; name: string; owner: boolean };
+
+async function memberOf(key: unknown): Promise<TeamMember | null> {
+  if (!looksLikeKey(key)) return null;
+  const actor = await resolveIntakeActor(key);
+  if (!actor) return null;
+  return actor.kind === "owner" ? { key, name: OWNER.alias, owner: true } : { key, name: actor.colleague.name, owner: false };
 }
 
-async function writeSecret(code: string): Promise<HubSecret> {
-  // salt 每次一起換：就算他把碼改回以前用過的，舊 cookie 也不會復活
-  const secret: HubSecret = { code: normalizeCode(code), salt: newSalt(), updatedAt: new Date().toISOString() };
-  await setConfig(K_SECRET, JSON.stringify(secret));
-  return secret;
-}
-
-/** 後台用：沒有就產生一組 */
-export async function ensureSecret(): Promise<HubSecret> {
-  return (await readSecret()) ?? (await writeSecret(generateCode()));
-}
-
-/** 後台用：換碼（傳空的＝自動產生）。舊碼與所有人的解鎖狀態立刻失效。 */
-export async function changeCode(code?: string): Promise<HubSecret> {
-  return writeSecret(code ? code : generateCode());
-}
-
-/** 這個瀏覽器解鎖過沒有 */
-export async function isTeamUnlocked(): Promise<boolean> {
+/** 這個瀏覽器是誰（沒進來過、金鑰被停用 → null） */
+export async function currentTeamMember(): Promise<TeamMember | null> {
   const jar = await cookies();
-  const given = jar.get(TEAM_COOKIE)?.value;
-  if (!given) return false;
-  const secret = await readSecret();
-  return tokenMatches(given, secret?.code, secret?.salt);
+  return memberOf(jar.get(TEAM_COOKIE)?.value);
 }
 
-/** 碼對了就種 cookie。只能在 server action／route handler 裡呼叫。 */
-export async function unlockWith(code: unknown): Promise<boolean> {
-  const secret = await readSecret();
-  if (!secret || !codesMatch(code, secret.code)) return false;
+/** 金鑰有效就種 cookie。只能在 server action／route handler 裡呼叫。 */
+export async function signInWithKey(key: unknown): Promise<TeamMember | null> {
+  const member = await memberOf(key);
+  if (!member) return null;
   const jar = await cookies();
-  jar.set(TEAM_COOKIE, tokenFor(secret.code, secret.salt), {
+  jar.set(TEAM_COOKIE, member.key, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: TEAM_COOKIE_MAX_AGE,
   });
-  return true;
+  return member;
 }
 
 export async function readFiles(): Promise<HubFiles> {
   return parseFiles(await getConfig(K_FILES));
 }
 
-export const teamUrl = (): string => `${SITE_URL}/team`;
-/** 一按就進去的連結（碼在網址上）。丟到店群組用這條。 */
-export const teamUrlWithCode = (code: string): string => `${SITE_URL}/team?code=${encodeURIComponent(code)}`;
+/** 某個人的入口連結 */
+export const teamUrlFor = (key: string): string => `${SITE_URL}/team?key=${encodeURIComponent(key)}`;

@@ -3,8 +3,10 @@
  *
  * 跟後台 /admin/rental-sheet 是**同一個元件**（RentalSheetManager），改版兩邊一起變。
  * 唯一差別：這一頁多一個「16 張照片」版面（2026-12-28 他指定「同事版改 16 張，我的不變動」）。
- * 他拍板「公開不設限、店裡共用一條連結」：不登入、不用金鑰（金鑰是一人一條，他不要）。
- * 可以公開的原因：這個工具純前端，照片不上傳、不碰資料庫，每個人的草稿只在自己的瀏覽器。
+ * 2026-12-28 早上他拍板「公開不設限」；**同一天晚上改了**：有了同事工具入口 /team 之後，他要
+ * 「授權碼使用個人的…同仁離職後要收回使用權」。所以這一頁現在**要先從個人的入口連結進來過**
+ * （認入口的 cookie，lib/team-hub.ts）；沒進來過、或同事已被停用 → 只看到一句「請從同事工具入口進來」。
+ * 不限裝置台數。工具本身還是純前端：照片不上傳、不碰資料庫，每個人的草稿只在自己的瀏覽器。
  *
  * ⚠️ 不放進任何選單、不進 sitemap、noindex —— 是給同事的工具，不是給客戶的頁面。
  * ⚠️ 元件的顏色吃後台的 `--adm-*` 變數，而那組變數只在 /admin 底下才有（adminShell.module.css）。
@@ -12,9 +14,14 @@
  *    不然那個顏色在這一頁會整個不見（變數沒定義不會報錯）。
  */
 import type { Metadata } from "next";
+import Link from "next/link";
 import RentalSheetManager from "@/app/admin/rental-sheet/RentalSheetManager";
+import { OWNER } from "@/config/owner";
+import { currentTeamMember } from "@/lib/team-hub";
 import { TEAM_LAYOUTS } from "@/lib/rental-sheet";
 import styles from "./publicSheet.module.css";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "租件圖片排版",
@@ -23,7 +30,36 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function PublicRentalSheetPage() {
+export default async function PublicRentalSheetPage() {
+  let allowed = false;
+  let down = false;
+  try {
+    allowed = Boolean(await currentTeamMember());
+  } catch {
+    down = true;
+  }
+  if (!allowed) {
+    return (
+      <div className={styles.page}>
+        <div className={styles.locked}>
+          <h1 className={styles.h1}>租件圖片排版</h1>
+          {down ? (
+            <p>系統暫時連不上，請稍後再開一次。</p>
+          ) : (
+            <>
+              <p>
+                這是店內工具，請從你的<b>同事工具入口</b>進來（{OWNER.alias}傳給你的那條個人連結）。這台裝置開過一次入口，之後這一頁就能直接開。
+              </p>
+              <Link className={styles.lockedBtn} href="/team">
+                到同事工具入口
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.page}>
       <header className={styles.head}>

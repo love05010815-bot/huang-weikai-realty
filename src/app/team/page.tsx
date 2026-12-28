@@ -1,21 +1,22 @@
 /**
  * /team —— 同事工具入口（2026-12-28）
  *
- * 他要的：同事的工具散在好幾條連結，改成**一條連結＋一組全店共用的授權碼**。
- * 以後要分享新工具，只要加進 config/team-tools.ts，同事那條連結就多一張卡片。
+ * 他要的：同事的工具散在好幾條連結，改成**一條連結**。以後要分享新工具，只要加進 config/team-tools.ts，
+ * 同事那條連結就多一張卡片。
  *
- * 進得來的條件：這個瀏覽器打對過授權碼（cookie，半年；他在後台 /admin/team 換碼就全部失效）。
- * 連結可以帶碼（/team?code=…）：一按就進去，進去後網址上的碼會被拿掉。
+ * 身分＝**一人一條個人連結** /team?key=…（同日第二版，他說「授權碼要使用個人的…離職後要收回使用權」）。
+ * 金鑰跟買方建檔 /intake 是同一把：不限裝置台數；後台「買方資料建檔 → 同事」停用那個人，
+ * 入口與裡面的工具（買方建檔、自售認領、租件排版、外掛安裝檔）一次全部收回。
+ * 用個人連結進來一次，這台裝置之後直接開 /team 就認得（cookie），網址上的金鑰會被拿掉。
  *
- * ⚠️ 這一頁只是「目錄」：每個工具自己原本的門檻都還在（買方建檔與自售認領仍認各人自己的金鑰、
- *    外掛仍要一人一組的授權碼）。共用碼外流，拿到的人看得到的是工具清單與外掛安裝檔，碰不到任何客戶資料。
+ * ⚠️ 591／FB 外掛另外有自己的授權碼（一人一組、綁一台電腦），不歸這裡管。
  * ⚠️ noindex、不進選單與 sitemap。
  */
 import type { Metadata } from "next";
 import { OWNER } from "@/config/owner";
 import { TEAM_GROUPS, TEAM_PUBLIC_LINKS } from "@/config/team-tools";
-import { isTeamUnlocked, readFiles } from "@/lib/team-hub";
-import type { HubFiles } from "@/lib/team-hub-core";
+import { currentTeamMember, readFiles, type TeamMember } from "@/lib/team-hub";
+import { personalKeyFrom, type HubFiles } from "@/lib/team-hub-core";
 import TeamGate from "./TeamGate";
 import TeamHub, { type ExtInfo } from "./TeamHub";
 import styles from "./team.module.css";
@@ -29,12 +30,13 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "同事工具", statusBarStyle: "default" },
 };
 
-export default async function TeamPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
-  const { code } = await searchParams;
+export default async function TeamPage({ searchParams }: { searchParams: Promise<{ key?: string }> }) {
+  const { key } = await searchParams;
+  const linkKey = personalKeyFrom(typeof key === "string" ? key : "");
 
-  let unlocked = false;
+  let member: TeamMember | null = null;
   try {
-    unlocked = await isTeamUnlocked();
+    member = await currentTeamMember();
   } catch {
     return (
       <div className={styles.page}>
@@ -46,10 +48,11 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
     );
   }
 
-  if (!unlocked) {
+  // 沒認出人、或這台裝置記的是別人而他拿了另一條個人連結進來 → 交給 TeamGate 用連結上的金鑰重新認一次
+  if (!member || (linkKey && linkKey !== member.key)) {
     return (
       <div className={styles.page}>
-        <TeamGate initialCode={typeof code === "string" ? code.slice(0, 64) : ""} ownerAlias={OWNER.alias} />
+        <TeamGate initialKey={linkKey} ownerAlias={OWNER.alias} />
       </div>
     );
   }
@@ -60,14 +63,24 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   } catch {
     files = {};
   }
-  // 送到瀏覽器的只有版本與日期；檔案網址留在伺服器，下載一律走 /team/file/…（那裡會再認一次授權）
+  // 送到瀏覽器的只有版本與日期；檔案網址留在伺服器，下載一律走 /team/file/…（那裡會再認一次人）
   const ext: Record<string, ExtInfo> = {};
   for (const [slot, f] of Object.entries(files)) if (f) ext[slot] = { version: f.version, day: f.at.slice(0, 10) };
 
   return (
     <div className={styles.page}>
-      <TeamHub groups={TEAM_GROUPS} publicLinks={TEAM_PUBLIC_LINKS} ext={ext} ownerAlias={OWNER.alias} stripCode={Boolean(code)} />
-      <p className={styles.foot}>{OWNER.company}｜店內工具，請勿外傳這條連結與授權碼</p>
+      <TeamHub
+        groups={TEAM_GROUPS}
+        publicLinks={TEAM_PUBLIC_LINKS}
+        ext={ext}
+        ownerAlias={OWNER.alias}
+        myName={member.name}
+        myKey={member.key}
+        stripKey={Boolean(key)}
+      />
+      <p className={styles.foot}>
+        {member.name}（{OWNER.company}）｜店內工具，請勿外傳這條連結
+      </p>
     </div>
   );
 }

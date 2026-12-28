@@ -38,6 +38,15 @@
 .lede { color: var(--adm-text-mute); font-size: 14px; margin: 0; line-height: 1.7; max-width: 760px; }
 .lede b { color: var(--adm-text-sub); }
 
+/* 還沒從同事工具入口進來過 */
+.locked { max-width: 420px; margin: 0 auto; padding: 12vh 4px 0; text-align: center; }
+.locked p { font-size: 15px; line-height: 1.9; color: var(--adm-text-sub); margin: 10px 0 18px; }
+.locked b { color: var(--adm-text); }
+.lockedBtn {
+  display: inline-block; padding: 12px 22px; border-radius: 12px; background: var(--adm-brand);
+  color: #fff; font-size: 16px; font-weight: 700; text-decoration: none;
+}
+
 @media print {
   .head { display: none !important; }
   .page { padding: 0 !important; min-height: 0 !important; background: none !important; }

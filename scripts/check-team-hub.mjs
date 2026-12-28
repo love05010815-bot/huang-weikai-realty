@@ -1,22 +1,9 @@
 /**
- * npm run check:team-hub —— 同事工具入口（/team）的規則：授權碼怎麼比、cookie、檔案清單、工具清單。
+ * npm run check:team-hub —— 同事工具入口（/team）的規則：個人連結怎麼認、檔案清單、工具清單。
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {
-  codeProblem,
-  codesMatch,
-  generateCode,
-  isBlobUrl,
-  isFileSlot,
-  newSalt,
-  normalizeCode,
-  parseFiles,
-  parseSecret,
-  personalKeyFrom,
-  tokenFor,
-  tokenMatches,
-} from "../src/lib/team-hub-core.ts";
+import { isBlobUrl, isFileSlot, looksLikeKey, parseFiles, personalKeyFrom } from "../src/lib/team-hub-core.ts";
 import { TEAM_GROUPS, TEAM_PUBLIC_LINKS } from "../src/config/team-tools.ts";
 
 let n = 0;
@@ -26,70 +13,37 @@ const t = (name, fn) => {
   console.log(`  ✓ ${name}`);
 };
 
-t("授權碼：大小寫、空白、全形都不該讓同事進不來", () => {
-  assert.equal(normalizeCode("  team-ab2c-d3ef "), "TEAM-AB2C-D3EF");
-  assert.equal(normalizeCode("ｔｅａｍ １２３４"), "TEAM1234");
-  assert.ok(codesMatch("team-ab2c-d3ef", "TEAM-AB2C-D3EF"));
-  assert.ok(codesMatch(" TEAM-AB2C- D3EF", "TEAM-AB2C-D3EF"));
+const KEY = "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"; // 假的，格式同個人金鑰（32 個 base64url 字元）
+
+t("個人連結：整條網址（入口的、舊的買方建檔的）、只有金鑰、後面還有別的參數都拿得出金鑰", () => {
+  assert.equal(personalKeyFrom(`https://weikaihouse.com/team?key=${KEY}`), KEY);
+  assert.equal(personalKeyFrom(`https://weikaihouse.com/intake?key=${KEY}`), KEY);
+  assert.equal(personalKeyFrom(`  https://weikaihouse.com/fsbo?key=${KEY}&v=viewings `), KEY);
+  assert.equal(personalKeyFrom(`https://weikaihouse.com/team?openExternalBrowser=1&key=${KEY}`), KEY);
+  assert.equal(personalKeyFrom(KEY), KEY);
 });
 
-t("授權碼：錯的、太短的、空的、不是字串的、還沒設定的一律不過", () => {
-  assert.equal(codesMatch("TEAM-AB2C-D3EG", "TEAM-AB2C-D3EF"), false);
-  assert.equal(codesMatch("TEAM-AB2C-D3E", "TEAM-AB2C-D3EF"), false);
-  assert.equal(codesMatch("", ""), false);
-  assert.equal(codesMatch("abc", "abc"), false);
-  assert.equal(codesMatch(undefined, "TEAM-AB2C-D3EF"), false);
-  assert.equal(codesMatch("TEAM-AB2C-D3EF", null), false);
-  assert.equal(codesMatch({ toString: () => "TEAM-AB2C-D3EF" }, "TEAM-AB2C-D3EF"), false);
+t("看不懂的一律拿不到金鑰（不會把亂七八糟的字串拿去查資料庫）", () => {
+  assert.equal(personalKeyFrom("https://weikaihouse.com/team"), "");
+  assert.equal(personalKeyFrom("https://weikaihouse.com/team?key=short"), "");
+  assert.equal(personalKeyFrom("我的連結"), "");
+  assert.equal(personalKeyFrom(`${KEY}' OR 1=1`), "");
+  assert.equal(personalKeyFrom(null), "");
+  assert.ok(looksLikeKey(KEY));
+  assert.equal(looksLikeKey("short"), false);
+  assert.equal(looksLikeKey(`${KEY} `), false);
+  assert.equal(looksLikeKey("x".repeat(81)), false);
+  assert.equal(looksLikeKey(undefined), false);
+  assert.equal(looksLikeKey({ toString: () => KEY }), false);
 });
 
-t("自動產生的碼：格式固定、沒有容易看錯的字、每次不同、過得了自己的檢查", () => {
-  const seen = new Set();
-  for (let i = 0; i < 200; i += 1) {
-    const c = generateCode();
-    assert.match(c, /^TEAM-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/);
-    assert.equal(codeProblem(c), null);
-    seen.add(c);
+t("沒有共用授權碼這條路了：入口與底下的工具只認個人金鑰，而且每次都重新查", () => {
+  const hub = fs.readFileSync("src/lib/team-hub.ts", "utf8");
+  assert.ok(hub.includes("resolveIntakeActor(key)"),"要用買方建檔同一套認人（停用的同事不算）");
+  assert.equal(/codesMatch|tokenFor|generateCode/.test(hub), false, "共用授權碼的程式不該留著");
+  for (const f of ["src/app/team/page.tsx", "src/app/team/file/[slot]/route.ts", "src/app/rental-sheet/page.tsx"]) {
+    assert.ok(fs.readFileSync(f, "utf8").includes("currentTeamMember"), `${f} 沒有認人，離職的同事還開得了`);
   }
-  assert.ok(seen.size > 195);
-});
-
-t("自己訂的碼：太短、整組同一個字、會弄壞連結的符號都擋", () => {
-  assert.ok(codeProblem("abc"));
-  assert.ok(codeProblem("111111"));
-  assert.ok(codeProblem("abc&def"));
-  assert.ok(codeProblem("abc/def1"));
-  assert.ok(codeProblem("x".repeat(40)));
-  assert.equal(codeProblem("梧棲2026店"), null);
-  assert.equal(codeProblem("wuqi-8865"), null);
-});
-
-t("cookie：放的是 HMAC 不是授權碼；換碼或換 salt 舊 cookie 就失效", () => {
-  const salt = newSalt();
-  const tok = tokenFor("TEAM-AB2C-D3EF", salt);
-  assert.match(tok, /^[0-9a-f]{64}$/);
-  assert.ok(!tok.includes("TEAM"));
-  assert.ok(tokenMatches(tok, "TEAM-AB2C-D3EF", salt));
-  assert.ok(tokenMatches(tok, "team-ab2c-d3ef", salt));
-  assert.equal(tokenMatches(tok, "TEAM-ZZZZ-ZZZZ", salt), false);
-  assert.equal(tokenMatches(tok, "TEAM-AB2C-D3EF", newSalt()), false);
-  assert.equal(tokenMatches("", "TEAM-AB2C-D3EF", salt), false);
-  assert.equal(tokenMatches(undefined, "TEAM-AB2C-D3EF", salt), false);
-  assert.equal(tokenMatches(tok, null, salt), false);
-  assert.equal(tokenMatches(tok, "TEAM-AB2C-D3EF", null), false);
-});
-
-t("設定讀不懂就當沒設定（不會變成「誰都進得來」）", () => {
-  assert.equal(parseSecret(null), null);
-  assert.equal(parseSecret("not json"), null);
-  assert.equal(parseSecret(JSON.stringify({ code: "abc", salt: "x".repeat(48) })), null);
-  assert.equal(parseSecret(JSON.stringify({ code: "TEAM-AB2C-D3EF", salt: "short" })), null);
-  assert.equal(parseSecret(JSON.stringify({ code: "TEAM-AB2C-D3EF" })), null);
-  assert.deepEqual(parseSecret(JSON.stringify({ code: "TEAM-AB2C-D3EF", salt: "x".repeat(48), updatedAt: "2026-12-28T00:00:00Z" })), {
-    code: "TEAM-AB2C-D3EF",
-    salt: "x".repeat(48),
-    updatedAt: "2026-12-28T00:00:00Z",
-  });
 });
 
 const BLOB = "https://abc123xyz.public.blob.vercel-storage.com/team/post591/v1.6.16/ext-AbCd.zip";
@@ -110,18 +64,6 @@ t("檔案清單：只收 Blob 網址、只收認得的那兩格、缺欄位整�
   assert.deepEqual(parseFiles("[]"), {});
 });
 
-const KEY = "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z"; // 假的，格式同 intake 金鑰（32 個 base64url 字元）
-t("同事貼自己的連結：整條網址、只有金鑰、後面還有別的參數都拿得出金鑰", () => {
-  assert.equal(personalKeyFrom(`https://weikaihouse.com/intake?key=${KEY}`), KEY);
-  assert.equal(personalKeyFrom(`  https://weikaihouse.com/fsbo?key=${KEY}&v=viewings `), KEY);
-  assert.equal(personalKeyFrom(`https://weikaihouse.com/intake?openExternalBrowser=1&key=${KEY}`), KEY);
-  assert.equal(personalKeyFrom(KEY), KEY);
-  assert.equal(personalKeyFrom("https://weikaihouse.com/team"), "");
-  assert.equal(personalKeyFrom("https://weikaihouse.com/intake?key=short"), "");
-  assert.equal(personalKeyFrom("我的連結"), "");
-  assert.equal(personalKeyFrom(null), "");
-});
-
 t("工具清單：id 不重複、沒有後台網址、沒有電話或金鑰、連過去的頁面真的存在", () => {
   const tools = TEAM_GROUPS.flatMap((g) => g.tools);
   assert.ok(tools.length >= 5);
@@ -138,10 +80,10 @@ t("工具清單：id 不重複、沒有後台網址、沒有電話或金鑰、�
 });
 
 t("客戶端元件沒有把資料庫那一半拉進瀏覽器", () => {
-  for (const f of ["src/app/team/TeamHub.tsx", "src/app/team/TeamGate.tsx", "src/app/team/team-personal.ts", "src/app/admin/team/TeamAdmin.tsx"]) {
+  for (const f of ["src/app/team/TeamHub.tsx", "src/app/team/TeamGate.tsx", "src/app/admin/team/TeamAdmin.tsx"]) {
     const src = fs.readFileSync(f, "utf8");
     assert.equal(/from "@\/lib\/team-hub"/.test(src), false, `${f} 不能 import lib/team-hub（有資料庫）`);
-    assert.equal(/import \{[^}]*\} from "@\/lib\/team-hub-core"/.test(src), false, `${f} 只能 import type（team-hub-core 用 node:crypto）`);
+    assert.equal(/import \{[^}]*\} from "@\/lib\/team-hub-core"/.test(src), false, `${f} 只 import type 就好`);
   }
   const actions = fs.readFileSync("src/lib/actions/team-hub.ts", "utf8");
   assert.equal(/export type|export \{/.test(actions), false, "use server 檔不能轉出型別");

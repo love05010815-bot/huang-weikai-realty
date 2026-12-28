@@ -30,8 +30,9 @@
 .gateMark { font-size: 44px; line-height: 1; }
 .gateTitle { font-size: 24px; font-weight: 700; margin: 4px 0 0; }
 .gateText { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0 0 6px; }
+.gateText b { color: var(--ink); }
 .gateInput {
-  width: 100%; height: 52px; padding: 0 14px; font-size: 18px; letter-spacing: 1px; text-align: center;
+  width: 100%; height: 52px; padding: 0 14px; font-size: 15px;
   border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink);
 }
 .gateInput:focus { outline: none; border-color: var(--navy); }
@@ -48,29 +49,10 @@
 .head { padding: 28px 0 8px; }
 .h1 { font-size: 26px; font-weight: 700; margin: 0 0 6px; color: var(--navy-deep); }
 .lede { font-size: 14px; line-height: 1.8; color: var(--sub); margin: 0; }
-
-.me {
-  margin: 14px 0 4px; padding: 12px 14px; border-radius: 12px;
-  background: var(--warn-bg); border: 1px solid var(--warn-line);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
-}
-.meText { flex: 1 1 260px; margin: 0; font-size: 14px; line-height: 1.7; color: var(--ink); }
-.meRow { flex: 1 1 100%; display: flex; gap: 8px; }
-.meInput {
-  flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; font-size: 15px;
-  border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink);
-}
-.meInput:focus { outline: none; border-color: var(--navy); }
-.meBtn {
-  flex: 0 0 auto; height: 44px; padding: 0 18px; border: 0; border-radius: 10px;
-  background: var(--navy); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
-}
-.meBtn:disabled { opacity: 0.5; cursor: default; }
-.meError { flex: 1 1 100%; min-height: 0; margin: 0; font-size: 13px; color: var(--bad); line-height: 1.6; }
-.meError:empty { display: none; }
-.meSwap {
-  flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--card); color: var(--sub); font-size: 13px; cursor: pointer;
+.lede b { color: var(--ink); }
+.warn {
+  display: inline-block; margin: 10px 0 0; padding: 6px 12px; border-radius: 10px;
+  background: var(--warn-bg); border: 1px solid var(--warn-line); font-size: 13px; color: var(--ink);
 }
 
 .group { margin-top: 26px; }
@@ -85,7 +67,6 @@
 }
 a.card:hover { border-color: var(--navy); }
 a.card:active { background: #eef2f7; }
-.cardOff { opacity: 0.62; }
 .cardExt { align-items: flex-start; }
 .emoji { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; font-size: 22px; }
 .cardBody { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -95,7 +76,6 @@ a.card:active { background: #eef2f7; }
   flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: var(--navy); color: #fff;
   font-size: 14px; font-weight: 700; white-space: nowrap;
 }
-.need { flex: 0 0 auto; font-size: 12px; color: var(--mute); white-space: nowrap; }
 .ver { font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-bg); padding: 1px 8px; border-radius: 999px; }
 
 .extActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }

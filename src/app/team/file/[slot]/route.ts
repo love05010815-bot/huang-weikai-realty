@@ -2,13 +2,13 @@
  * /team/file/<post591|fb>?f=zip|manual —— 同事入口的外掛安裝檔與操作手冊。
  *
  * 檔案放在 Vercel Blob（npm run team:publish 傳上去），**網址不送到瀏覽器**：每次下載都先認
- * 同事入口的 cookie，再由這裡去 Blob 拿來轉交。他換了授權碼，舊的人連安裝檔也拿不到。
+ * 同事入口的 cookie（個人金鑰），再由這裡去 Blob 拿來轉交。同事被停用後連安裝檔也拿不到。
  *
  * 檔案都很小（zip 一兩百 KB、手冊幾十 KB），整包轉交不會碰到 Vercel 4.5MB 的回應上限。
  * 以後若有超過 4MB 的檔，這條路要改成轉址，不然會回 413。
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { isTeamUnlocked, readFiles } from "@/lib/team-hub";
+import { currentTeamMember, readFiles } from "@/lib/team-hub";
 import { isBlobUrl, isFileSlot } from "@/lib/team-hub-core";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +21,11 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slot: strin
 
   let unlocked = false;
   try {
-    unlocked = await isTeamUnlocked();
+    unlocked = Boolean(await currentTeamMember());
   } catch {
     return new NextResponse("系統暫時連不上，請稍後再試。", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
   }
-  // 沒解鎖：帶回入口輸入授權碼（不說這個檔存不存在）
+  // 認不出是誰：帶回入口（不說這個檔存不存在）
   if (!unlocked) return NextResponse.redirect(new URL("/team", req.url), 302);
   if (!isFileSlot(slot)) return new NextResponse("找不到這個檔案。", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
 
