@@ -17,7 +17,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import RentalSheetManager from "@/app/admin/rental-sheet/RentalSheetManager";
 import { OWNER } from "@/config/owner";
-import { TEAM_HUB_SHORT_NAME } from "@/config/team-tools";
+import { RENTAL_SHEET_OPEN_DURING_TEST, TEAM_HUB_SHORT_NAME } from "@/config/team-tools";
 import { currentTeamMember } from "@/lib/team-hub";
 import { TEAM_LAYOUTS } from "@/lib/rental-sheet";
 import styles from "./publicSheet.module.css";
@@ -35,7 +35,8 @@ export default async function PublicRentalSheetPage() {
   let allowed = false;
   let down = false;
   try {
-    allowed = Boolean(await currentTeamMember());
+    // 測試期間先公開（config/team-tools.ts 的開關）；關掉後才認入口的 cookie
+    allowed = RENTAL_SHEET_OPEN_DURING_TEST || Boolean(await currentTeamMember());
   } catch {
     down = true;
   }

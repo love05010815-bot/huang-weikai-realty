@@ -22,6 +22,13 @@ export const TEAM_HUB_NAME_PARTS = ["太平洋房屋梧棲新市鎮", "店內小
 export const TEAM_HUB_NAME = TEAM_HUB_NAME_PARTS.join("");
 export const TEAM_HUB_SHORT_NAME = "店內小工具";
 
+/**
+ * 🔴 測試期間的暫時開關（2026-12-28 他說「測試期間租件排版先設公開」）：true＝ /rental-sheet 不認人、誰都能開。
+ * **他通知「測試結束」時改成 false**，那一頁就回到「要先從個人入口進來過」（離職的同事開不了）。
+ * 不要自己改回 false，也不要忘了這件事 —— 已記在 TODO_BOARD。
+ */
+export const RENTAL_SHEET_OPEN_DURING_TEST = true;
+
 export type TeamTool =
   | { id: string; kind: "open"; title: string; desc: string; href: string; emoji: string }
   | { id: string; kind: "personal"; title: string; desc: string; path: "/intake" | "/fsbo"; emoji: string }
