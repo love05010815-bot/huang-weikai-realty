@@ -210,10 +210,13 @@ export function isExcludedHost(url: string): boolean {
 }
 
 /** 海線不限主題那批裡的選舉、車禍新聞。有房產用語的不算雜訊。見 `NEWS_CONFIG.coastExcludeTerms`。 */
-/** 車禍新聞：三個區都擋，有房產用語也擋。見 `NEWS_CONFIG.accidentTerms`。 */
+/** 車禍、傷亡搶救、火警：三個區都擋，有房產用語也擋。見 `NEWS_CONFIG.accidentTerms`／`fireTerms`。 */
 export function isAccidentNews(title: string, summary: string): boolean {
   const head = `${title} ${summary}`;
-  return (NEWS_CONFIG.accidentTerms as readonly string[]).some((t) => head.includes(t));
+  const has = (list: readonly string[]) => list.some((t) => head.includes(t));
+  if (has(NEWS_CONFIG.accidentTerms)) return true;
+  // 火警：住家、工廠失火不要；都更／建案工地失火是房市新聞，照收。
+  return has(NEWS_CONFIG.fireTerms) && !has(NEWS_CONFIG.fireKeepTerms);
 }
 
 export function isCoastNoise(title: string, summary: string): boolean {
