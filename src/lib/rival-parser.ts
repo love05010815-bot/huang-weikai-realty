@@ -270,6 +270,18 @@ function parseOne(rawBlock: string): RivalRow {
   if (id && id[0] !== "S") id = "S" + id;
 
   const titleMatch = full.match(/當前房屋[（(] *S?[0-9]{5,} *[)）][ \t]*\n*([^\n]{2,60})/);
+  // 刊登者自己開自己的物件時，編號與標題之間多一塊「限時權益／當前物件<…> 去修改資料」。
+  // 標題一定緊貼在「有效期：」那一行上面，有那一行就以它為準。
+  let title = titleMatch ? titleMatch[1].trim() : "";
+  const afterMark = full.split(/當前房屋[（(] *S?[0-9]{5,} *[)）][^\n]*\n/)[1];
+  if (afterMark) {
+    const lines = afterMark.split("\n").slice(0, 10);
+    const k = lines.findIndex((l) => /^\s*有效期[：:]/.test(l));
+    if (k > 0) {
+      const t = lines.slice(0, k).map((l) => l.trim()).filter(Boolean).pop();
+      if (t) title = t.slice(0, 60);
+    }
+  }
 
   const price = firstNum(head, [
     /([\d,]+(?:\.\d+)?)\s*萬元/,
@@ -324,11 +336,16 @@ function parseOne(rawBlock: string): RivalRow {
     raw: rawBlock,
     head,
     id,
-    title: titleMatch ? titleMatch[1].trim() : "",
+    title,
     community:
       firstStr(full, [
         /本社區\s*[“"『「]([^”"』」\n]{1,30})[”"』」]/,
-        /社區[：:]\s*([^\n：:]{1,30})/,
+        // 2026-12 的 591 物件頁：欄名與值黏在同一行「社區九川木目心」。
+        // 行首的「社區找房／社區估價詳情／社區配置圖」是導覽與區塊標題，不是社區名。
+        /(?:^|\n)社區[ \t]*(?!找房|估價|配置|資訊|推薦)([^\n：:\s][^\n：:]{1,29})(?=\n|$)/,
+        // ⚠️ 前面不准是「成交／在售／熱門」：頁尾有「熱門成交社區：」「熱門社區在售：」，
+        //    底下那一行是 591 推薦的別的社區（2026-12-30 整張表的社區都被認成頁尾第一個）。
+        /(?<![交售門本])社區[：:][ \t]*\n?[ \t]*([^\n：:]{1,30})/,
         /\n社區\n([^\n]{1,30})\n/,
       ]) ?? "",
     price,
