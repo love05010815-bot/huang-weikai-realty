@@ -135,7 +135,11 @@
 .padOk { flex: 1.4 1 0; background: #c40000; border-color: #c40000; color: #fff; font-weight: 700; }
 
 /* ---------- 簽名板：白底黑字寫死 ---------- */
-.pad { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column; background: #fff; color: #111; }
+/* touch-action／overscroll／user-select：手指碰到畫布以外（標題、按鈕列）也不准捲頁、不准長按選字；高度用 dvh，網址列收起來時不會多出一截可以拖 */
+.pad {
+  position: fixed; inset: 0; height: 100dvh; z-index: 1100; display: flex; flex-direction: column; background: #fff; color: #111;
+  touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
 .padHead { flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px 8px; font-size: 16px; }
 .padHead span { font-size: 13px; color: #555; }
 .padArea { flex: 1 1 auto; position: relative; margin: 0 12px 10px; border: 2px dashed #999; border-radius: 12px; overflow: hidden; min-height: 180px; }

@@ -6,6 +6,9 @@
  * - 交出去的是**裁掉空白的透明底 PNG**（data URL），收據與聲明書各自把它縮進簽名格。
  * - 筆畫太少（點一下、劃一小撇）不給按完成：那種東西印在收據上等於沒簽。
  * - 簽名板固定白底黑字，不跟後台主題：客戶在深色畫面上簽、存出來卻是白紙黑字，會對不起來。
+ * - **簽名時整個頁面要釘死**（2026-12-30 他用手機簽授權書回報「網頁會一直滑動」）：
+ *   手機上 body overflow:hidden 擋不住捲動，手指碰到畫布以外的地方（標題、按鈕列、邊框外）一樣會把後面的長表單拖著跑。
+ *   所以三層一起做：body 改 position:fixed 釘在原位、整塊簽名板 touch-action:none、再用非 passive 的 touchmove 擋掉。
  */
 import { useEffect, useRef, useState } from "react";
 import styles from "./depositReceipt.module.css";
@@ -24,6 +27,7 @@ export default function SignaturePad({
   onDone: (dataUrl: string) => void;
   onCancel: () => void;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const last = useRef<Pt | null>(null);
   const mid = useRef<Pt | null>(null);
@@ -48,11 +52,39 @@ export default function SignaturePad({
     ctx.strokeStyle = "#000";
     ctx.fillStyle = "#000";
     ctx.lineWidth = 2.6;
-    // 簽名時背景不要跟著捲
-    const old = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+  }, []);
+
+  // 簽名時把頁面釘死：關掉時放回原來的捲動位置
+  useEffect(() => {
+    const body = document.body;
+    const html = document.documentElement;
+    const y = window.scrollY;
+    const old = { overflow: body.style.overflow, position: body.style.position, top: body.style.top, left: body.style.left, right: body.style.right, width: body.style.width, htmlOverflow: html.style.overflow, htmlOverscroll: html.style.overscrollBehavior };
+    html.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${y}px`;
+    body.style.left = "0";
+    body.style.right = "0";
+    body.style.width = "100%";
+    // React 的 onTouchMove 是 passive，preventDefault 沒作用，要自己掛
+    const root = rootRef.current;
+    const stop = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+    };
+    root?.addEventListener("touchmove", stop, { passive: false });
     return () => {
-      document.body.style.overflow = old;
+      root?.removeEventListener("touchmove", stop);
+      html.style.overflow = old.htmlOverflow;
+      html.style.overscrollBehavior = old.htmlOverscroll;
+      body.style.overflow = old.overflow;
+      body.style.position = old.position;
+      body.style.top = old.top;
+      body.style.left = old.left;
+      body.style.right = old.right;
+      body.style.width = old.width;
+      window.scrollTo(0, y);
     };
   }, []);
 
@@ -144,7 +176,7 @@ export default function SignaturePad({
   }
 
   return (
-    <div className={styles.pad} role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={rootRef} className={styles.pad} role="dialog" aria-modal="true" aria-label={title}>
       <div className={styles.padHead}>
         <b>{title}</b>
         <span>{hint}</span>
