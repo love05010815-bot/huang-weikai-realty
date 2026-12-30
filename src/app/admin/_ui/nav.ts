@@ -53,6 +53,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: "/admin/pricing", label: "開價速算", icon: "money" },
       // 貼上 591 同社區在賣的物件，產出可以傳給屋主的競品分析。純前端、不進資料庫。
       { href: "/admin/compare", label: "競品分析", icon: "radar" },
+      // 不動產買賣授權書（店裡的制式表單）：授權人、代理人先簽電子簽名同意聲明書再簽授權書，存成圖片或 PDF。純前端、個資不上傳。同事版 /poa。
+      { href: "/admin/poa", label: "授權書（線上簽名）", icon: "file" },
     ],
   },
   {
@@ -69,8 +71,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: "/admin/deals", label: "成交紀錄", icon: "money" },
       // 成交後發粉專：打一段敘述 → 固定指令貼進他自己的 ChatGPT 拿 FB 文案；傳合照 → 瀏覽器畫 1080 正方形海報（只印區域／社區名／成交年月）。2026-12-21 上線當天他說「改在後台成交紀錄下面」，從「廣告助手」組搬過來。純前端、合照不上傳。
       { href: "/admin/deal-post", label: "成交文", icon: "celebrate" },
-      // 不動產買賣授權書（店裡的制式表單）：授權人、代理人先簽電子簽名同意聲明書再簽授權書，存成圖片或 PDF。純前端、個資不上傳。同事版 /poa。
-      { href: "/admin/poa", label: "授權書（線上簽名）", icon: "file" },
     ],
   },
   {
