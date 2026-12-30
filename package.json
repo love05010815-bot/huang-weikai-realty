@@ -17,6 +17,7 @@
     "team:publish": "node --experimental-strip-types --env-file=.env.local scripts/team-publish.mjs",
     "check:rental-sheet": "node --experimental-strip-types scripts/check-rental-sheet.mjs",
     "check:deposit-receipt": "node --experimental-strip-types scripts/check-deposit-receipt.mjs",
+    "check:poa": "node --experimental-strip-types scripts/check-poa.mjs",
     "check:storyboard": "node --experimental-strip-types scripts/check-storyboard.mjs",
     "storyboard": "node --experimental-strip-types --env-file=.env.local scripts/storyboard.mjs",
     "check:video-maker": "node --experimental-strip-types scripts/check-video-maker.mjs",

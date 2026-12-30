@@ -91,6 +91,20 @@ export const TEAM_GROUPS: TeamGroup[] = [
     ],
   },
   {
+    title: "買賣文件",
+    tools: [
+      // 2026-12-30 他說「這份檔案也做到後台跟同事工具裡，一樣要可以線上簽名」。跟後台 /admin/poa 同一個元件。
+      {
+        id: "poa",
+        kind: "open",
+        title: "授權書（線上簽名）",
+        desc: "不動產買賣授權書：現場填好，授權人與代理人在螢幕上簽名，存成圖片或 PDF。客人資料不會上傳。",
+        href: "/poa",
+        emoji: "✍️",
+      },
+    ],
+  },
+  {
     title: "廣告刊登（Chrome 外掛，要用電腦）",
     hint: "外掛的授權碼一人一組、綁一台電腦，跟瑋凱拿。",
     tools: [

@@ -32,19 +32,19 @@ export type Signs = {
 };
 export const NO_SIGNS: Signs = { consent: null, tenant: null, agent: null, consentAt: null, tenantAt: null, agentAt: null };
 
-const S = 8;
-const PAGE_W = 210;
-const MARGIN = 12;
-const W = PAGE_W - MARGIN * 2; // 186
-const THIN = 0.25;
-const FONT = '"Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Noto Sans TC", sans-serif';
-const PT = 25.4 / 72;
-const GREY = "#666";
-const LOGO_SRC = "/pacific-mark.png";
+export const S = 8;
+export const PAGE_W = 210;
+export const MARGIN = 12;
+export const W = PAGE_W - MARGIN * 2; // 186
+export const THIN = 0.25;
+export const FONT = '"Microsoft JhengHei", "微軟正黑體", "PingFang TC", "Noto Sans TC", sans-serif';
+export const PT = 25.4 / 72;
+export const GREY = "#666";
+export const LOGO_SRC = "/pacific-mark.png";
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
-function newCanvas(heightMm: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
+export function newCanvas(heightMm: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
   const canvas = document.createElement("canvas");
   canvas.width = PAGE_W * S;
   canvas.height = Math.round(heightMm * S);
@@ -58,13 +58,13 @@ function newCanvas(heightMm: number): { canvas: HTMLCanvasElement; ctx: Ctx } {
   return { canvas, ctx };
 }
 
-const font = (ctx: Ctx, pt: number, bold = false) => {
+export const font = (ctx: Ctx, pt: number, bold = false) => {
   ctx.font = `${bold ? "700 " : ""}${pt * PT}px ${FONT}`;
 };
-const hline = (ctx: Ctx, x: number, y: number, w: number, t = THIN) => ctx.fillRect(x, y - t / 2, w, t);
-const vline = (ctx: Ctx, x: number, y: number, h: number, t = THIN) => ctx.fillRect(x - t / 2, y, t, h);
+export const hline = (ctx: Ctx, x: number, y: number, w: number, t = THIN) => ctx.fillRect(x, y - t / 2, w, t);
+export const vline = (ctx: Ctx, x: number, y: number, h: number, t = THIN) => ctx.fillRect(x - t / 2, y, t, h);
 
-function box(ctx: Ctx, x: number, y: number, w: number, h: number, t = 0.4) {
+export function box(ctx: Ctx, x: number, y: number, w: number, h: number, t = 0.4) {
   ctx.fillRect(x, y, w, t);
   ctx.fillRect(x, y + h - t, w, t);
   ctx.fillRect(x, y, t, h);
@@ -72,7 +72,7 @@ function box(ctx: Ctx, x: number, y: number, w: number, h: number, t = 0.4) {
 }
 
 /** 把字平均撒滿一段寬度（Word 的「分散對齊」，欄名就是這樣排的）。 */
-function spread(ctx: Ctx, text: string, x: number, w: number, cy: number) {
+export function spread(ctx: Ctx, text: string, x: number, w: number, cy: number) {
   const chars = Array.from(text);
   if (chars.length === 1) {
     ctx.textAlign = "center";
@@ -91,7 +91,7 @@ function spread(ctx: Ctx, text: string, x: number, w: number, cy: number) {
 }
 
 /** 一行放不下就縮字（最小 7pt），再不行截掉加「…」。靠左。 */
-function fitLeft(ctx: Ctx, text: string, x: number, cy: number, maxW: number, pt: number, bold = false) {
+export function fitLeft(ctx: Ctx, text: string, x: number, cy: number, maxW: number, pt: number, bold = false) {
   let size = pt;
   font(ctx, size, bold);
   while (ctx.measureText(text).width > maxW && size > 7) {
@@ -111,7 +111,7 @@ function fitLeft(ctx: Ctx, text: string, x: number, cy: number, maxW: number, pt
 const NO_LINE_START = "，。、；：）」』！？";
 
 /** 中文逐字折行；標點不放行首（寧可那一行稍微凸出去一個字）。 */
-function wrap(ctx: Ctx, text: string, maxW: number): string[] {
+export function wrap(ctx: Ctx, text: string, maxW: number): string[] {
   const out: string[] = [];
   let line = "";
   for (const ch of Array.from(text)) {
@@ -125,7 +125,7 @@ function wrap(ctx: Ctx, text: string, maxW: number): string[] {
 }
 
 const imgCache = new Map<string, Promise<HTMLImageElement | null>>();
-function loadImg(url: string): Promise<HTMLImageElement | null> {
+export function loadImg(url: string): Promise<HTMLImageElement | null> {
   let p = imgCache.get(url);
   if (!p) {
     p = (async () => {
@@ -144,7 +144,7 @@ function loadImg(url: string): Promise<HTMLImageElement | null> {
   return p;
 }
 
-function drawContain(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h: number, align: "left" | "center" = "center") {
+export function drawContain(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h: number, align: "left" | "center" = "center") {
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
   if (!iw || !ih) return;
@@ -154,7 +154,7 @@ function drawContain(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: n
   ctx.drawImage(img, align === "left" ? x : x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-function checkbox(ctx: Ctx, x: number, cy: number, on: boolean, size = 3.2) {
+export function checkbox(ctx: Ctx, x: number, cy: number, on: boolean, size = 3.2) {
   box(ctx, x, cy - size / 2, size, size, 0.3);
   if (!on) return;
   ctx.save();
