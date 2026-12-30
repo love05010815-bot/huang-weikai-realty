@@ -1,0 +1,66 @@
+/* /compare（同事版 競品分析）的外框。
+ *
+ * 裡面的 CompareManager 吃 --cmp-*（admin/compare/theme.ts），而那組最後都指到後台的 --adm-* 變數，
+ * 那些只定義在後台外殼。這裡補一份明亮版，值照抄 admin/_ui/adminShell.module.css 的 :root
+ * （後台調色時這裡要跟著改）。列的是 admin/_components/cis.ts 用到的全部 ——
+ * 用 `grep -o "var(--adm-[a-z-]*)" src/app/admin/_components/cis.ts | sort -u` 對。
+ */
+.page {
+  --adm-bg: #f4efec;
+  --adm-bg-soft: #ffffff;
+  --adm-ink-rgb: 38, 30, 27;
+  --adm-card: rgba(38, 30, 27, 0.035);
+  --adm-card-hover: rgba(38, 30, 27, 0.06);
+  --adm-card-border: rgba(38, 30, 27, 0.1);
+  --adm-card-border-strong: #d9d0cc;
+  --adm-divider: rgba(38, 30, 27, 0.08);
+  --adm-text: #241d1a;
+  --adm-text-sub: #4d4341;
+  --adm-text-mute: #7b6f6c;
+  --adm-neutral: #6b7280;
+  --adm-input: #ffffff;
+  --adm-input-focus: #ffffff;
+  --adm-on-accent: #ffffff;
+  --adm-brand: #e00000;
+  --adm-brand-rgb: 224, 0, 0;
+  --adm-brand-deep: #c40000;
+  --adm-brand-deeper: #a30000;
+  --adm-brand-soft: #c2474d;
+  --adm-accent: #b4343a;
+  --adm-accent-rgb: 224, 0, 0;
+  --adm-danger: #dc2626;
+  --adm-danger-rgb: 220, 38, 38;
+  --adm-success: #15803d;
+  --adm-success-rgb: 22, 163, 74;
+  --adm-warn: #b45309;
+  --adm-warn-rgb: 217, 119, 6;
+  --adm-orange: #c2410c;
+  --adm-info-blue: #1d4ed8;
+
+  min-height: 100dvh;
+  box-sizing: border-box;
+  background: #f4efec;
+  border-top: 5px solid var(--adm-brand);
+  color: var(--adm-text);
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+}
+
+/* 這個專案的 globals.css 沒被引入，body 還帶瀏覽器預設的 8px 邊界；這一頁要滿版。 */
+:global(body):has(.page) { margin: 0; }
+
+.inner { margin: 0 auto; }
+
+/* 還沒從店內小工具入口進來過 */
+.locked { max-width: 420px; margin: 0 auto; padding: 12vh 18px 0; text-align: center; }
+.lockedTitle { font-size: 26px; font-weight: 700; margin: 0 0 6px; }
+.locked p { font-size: 15px; line-height: 1.9; color: var(--adm-text-sub); margin: 10px 0 18px; }
+.locked b { color: var(--adm-text); }
+.lockedBtn {
+  display: inline-block; padding: 12px 22px; border-radius: 12px; background: var(--adm-brand);
+  color: #fff; font-size: 16px; font-weight: 700; text-decoration: none;
+}
+
+/* 存成 PDF 是要傳給屋主的：外框的底色與紅線不印 */
+@media print {
+  .page { min-height: 0 !important; background: none !important; border-top: 0 !important; }
+}

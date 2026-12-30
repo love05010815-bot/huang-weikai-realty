@@ -72,7 +72,8 @@ const FIELDS: { k: keyof RivalRow; label: string; kind: "text" | "num" | "park";
   { k: "agency", label: "刊登公司", kind: "text", w: "w12" },
 ];
 
-export default function CompareManager() {
+/** `signature`：列印（存 PDF）表頭上的那一行「是誰整理的」。後台不傳＝他本人；同事版 /compare 傳同事自己的名字。 */
+export default function CompareManager({ signature }: { signature?: string } = {}) {
   const [mineText, setMineText] = useState("");
   const [rivalText, setRivalText] = useState("");
   const [call, setCall] = useState<YesNo>(null);
@@ -168,7 +169,7 @@ export default function CompareManager() {
             </div>
           ) : null}
           <ConfirmTable rows={rows!} A={result.A} onChange={refresh} onReparse={runParse} onCopyDiag={() => copy(buildDiagnostic(rows!), "diag")} copied={copied === "diag"} />
-          {result.A.self ? <PrintHead A={result.A} /> : null}
+          {result.A.self ? <PrintHead A={result.A} signature={signature} /> : null}
           <Section1 A={result.A} />
           <Section2 A={result.A} />
           <Section3 A={result.A} />
@@ -217,7 +218,7 @@ export default function CompareManager() {
  * 但 PDF 是要單獨傳給屋主的，沒有表頭就不知道是誰、什麼時候、哪個社區。
  * ⚠️ 這裡只放**事實**（社區名、日期、資料來源、房仲聯絡方式），不要放宣傳語或保證。
  */
-function PrintHead({ A }: { A: Analysis }) {
+function PrintHead({ A, signature }: { A: Analysis; signature?: string }) {
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   return (
@@ -229,7 +230,7 @@ function PrintHead({ A }: { A: Analysis }) {
         資料來源：591 公開刊登，{date} 整理
       </div>
       <div className={styles.printBy}>
-        {OWNER.name}｜{OWNER.title}｜{OWNER.phone}
+        {signature || `${OWNER.name}｜${OWNER.title}｜${OWNER.phone}`}
       </div>
     </div>
   );
