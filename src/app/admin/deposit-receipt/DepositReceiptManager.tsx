@@ -9,7 +9,7 @@
  *
  * ⚠️ **只要有人簽了名，①的欄位就鎖住**。要改內容得按「修改內容」，三個簽名一起清掉重簽
  *    —— 不然會變成「簽完名之後金額被改過」的收據。
- * ⚠️ 全部在瀏覽器裡做：承租人的姓名／身分證字號／電話／簽名不上傳、不進資料庫、不存 localStorage，
+ * ⚠️ 全部在瀏覽器裡做：承租人的姓名／電話／簽名／租約條件不上傳、不進資料庫、不存 localStorage，
  *    重新整理就沒了。只有仲介方那三格記在這台瀏覽器。
  * ⚠️ 右邊的預覽就是存檔那張圖（receiptImage.ts 畫的），沒有另一份 HTML 排版。
  */
@@ -22,7 +22,7 @@ import {
   consentIntro,
   emptyDraft,
   fileBase,
-  isTaiwanId,
+  TERMS_MAX,
   isoDate,
   missing,
   amountChinese,
@@ -73,7 +73,6 @@ export default function DepositReceiptManager() {
       if (raw) {
         const a = JSON.parse(raw) as Partial<ReceiptDraft>;
         if (typeof a.agentName === "string") d.agentName = a.agentName;
-        if (typeof a.agentId === "string") d.agentId = a.agentId;
         if (typeof a.agentPhone === "string") d.agentPhone = a.agentPhone;
       }
     } catch {
@@ -83,15 +82,15 @@ export default function DepositReceiptManager() {
     setReady(true);
   }, []);
 
-  // 只記仲介方三格
+  // 只記仲介方兩格
   useEffect(() => {
     if (!ready) return;
     try {
-      localStorage.setItem(AGENT_KEY, JSON.stringify({ agentName: draft.agentName, agentId: draft.agentId, agentPhone: draft.agentPhone }));
+      localStorage.setItem(AGENT_KEY, JSON.stringify({ agentName: draft.agentName, agentPhone: draft.agentPhone }));
     } catch {
       /* 存不進去不影響這次 */
     }
-  }, [ready, draft.agentName, draft.agentId, draft.agentPhone]);
+  }, [ready, draft.agentName, draft.agentPhone]);
 
   // 預覽：內容或簽名一變就重畫（等 180ms，打字時不要每個字都畫）
   useEffect(() => {
@@ -117,7 +116,7 @@ export default function DepositReceiptManager() {
   const locked = Boolean(signs.consent || signs.tenant || signs.agent);
   const lack = missing(draft);
   const allSigned = Boolean(signs.consent && signs.tenant && signs.agent);
-  const hasTenantData = Boolean(draft.tenantName.trim() || draft.tenantId.trim() || locked);
+  const hasTenantData = Boolean(draft.tenantName.trim() || draft.tenantPhone.trim() || draft.terms.trim() || locked);
 
   // 簽到一半或還沒存就要離開 → 瀏覽器問一次（資料只在這個分頁，走了就沒了）
   useEffect(() => {
@@ -144,7 +143,7 @@ export default function DepositReceiptManager() {
   function nextOne() {
     if (!saved && hasTenantData && !window.confirm("這一張還沒存成圖片，清掉就沒了。確定要開下一張？")) return;
     const d = emptyDraft(new Date());
-    setDraft({ ...d, agentName: draft.agentName, agentId: draft.agentId, agentPhone: draft.agentPhone });
+    setDraft({ ...d, agentName: draft.agentName, agentPhone: draft.agentPhone });
     setSigns(NO_SIGNS);
     setAgreed(false);
     setSaved(false);
@@ -219,7 +218,6 @@ export default function DepositReceiptManager() {
   }
 
   const amountN = parseAmount(draft.amount);
-  const tenantIdOdd = draft.tenantId.trim() !== "" && !isTaiwanId(draft.tenantId);
   const dateField = (label: string, key: "issueDate" | "holdFrom" | "holdTo" | "leaseFrom" | "leaseTo" | "paidDate") => (
     <label className={styles.field}>
       <span className={styles.fieldLabel}>{label}</span>
@@ -229,8 +227,8 @@ export default function DepositReceiptManager() {
   );
   const textField = (
     label: string,
-    key: "agentName" | "agentId" | "agentPhone" | "tenantName" | "tenantId" | "tenantPhone" | "address",
-    opts: { placeholder?: string; mode?: "text" | "tel"; upper?: boolean } = {},
+    key: "agentName" | "agentPhone" | "tenantName" | "tenantPhone" | "address",
+    opts: { placeholder?: string; mode?: "text" | "tel" } = {},
   ) => (
     <label className={styles.field}>
       <span className={styles.fieldLabel}>{label}</span>
@@ -240,9 +238,9 @@ export default function DepositReceiptManager() {
         disabled={locked}
         inputMode={opts.mode ?? "text"}
         autoComplete="off"
-        autoCapitalize={opts.upper ? "characters" : "off"}
+        autoCapitalize="off"
         placeholder={opts.placeholder}
-        onChange={(e) => patch({ [key]: opts.upper ? e.target.value.toUpperCase() : e.target.value })}
+        onChange={(e) => patch({ [key]: e.target.value })}
       />
     </label>
   );
@@ -266,20 +264,17 @@ export default function DepositReceiptManager() {
           )}
           {dateField("立據日期", "issueDate")}
 
-          <h3 className={styles.h3}>仲介方（甲方）<span className={styles.count}>這三格會記在這台裝置</span></h3>
+          <h3 className={styles.h3}>仲介方（甲方）<span className={styles.count}>這兩格會記在這台裝置</span></h3>
           <div className={styles.grid2}>
             {textField("姓名", "agentName")}
-            {textField("身分證統一編號", "agentId", { upper: true })}
+            {textField("聯絡電話", "agentPhone", { mode: "tel" })}
           </div>
-          {textField("聯絡電話", "agentPhone", { mode: "tel" })}
 
           <h3 className={styles.h3}>承租人（乙方）<span className={styles.count}>不會儲存、不會上傳</span></h3>
           <div className={styles.grid2}>
             {textField("姓名", "tenantName")}
-            {textField("身分證統一編號", "tenantId", { upper: true })}
+            {textField("聯絡電話", "tenantPhone", { mode: "tel" })}
           </div>
-          {tenantIdOdd && <p className={styles.soft}>這組字號不是本國身分證的格式（外籍居留證號可以照填），請再跟證件對一次。</p>}
-          {textField("聯絡電話", "tenantPhone", { mode: "tel" })}
 
           <h3 className={styles.h3}>房屋與定金</h3>
           {textField("出租房屋坐落地址", "address", { placeholder: "例：臺中市梧棲區○○路○號○樓" })}
@@ -357,6 +352,22 @@ export default function DepositReceiptManager() {
             </label>
           )}
           {dateField("收款日期", "paidDate")}
+          <label className={styles.field}>
+            <span className={styles.fieldLabel}>租約條件說明（可不填）</span>
+            <textarea
+              className={`${styles.input} ${styles.textarea}`}
+              value={draft.terms}
+              disabled={locked}
+              rows={4}
+              maxLength={TERMS_MAX}
+              autoComplete="off"
+              placeholder={"例：月租金 15,000 元、押金兩個月\n含管理費，不含水電瓦斯\n可養寵物"}
+              onChange={(e) => patch({ terms: e.target.value })}
+            />
+            <span className={styles.roc}>
+              印在收據「租約條件說明」那一格，一行寫一項；最多 {TERMS_MAX} 字（已 {Array.from(draft.terms).length} 字）
+            </span>
+          </label>
         </section>
 
         <section className={styles.card}>
@@ -463,7 +474,7 @@ export default function DepositReceiptManager() {
         <div className={styles.reader} role="dialog" aria-modal="true" aria-label="確認收據內容">
           <div className={styles.readerBody}>
             <h2 className={styles.readerTitle}>請確認收據內容</h2>
-            <p>請核對姓名、身分證統一編號、地址、定金金額與保留期限，並閱讀注意事項。確認無誤後再簽名。</p>
+            <p>請核對姓名、地址、定金金額、保留期限與租約條件說明，並閱讀注意事項。確認無誤後再簽名。</p>
             {reviewUrl ? <img className={styles.reviewImg} src={reviewUrl} alt="定金收據" /> : <p>{reviewUrl === "" ? "收據畫不出來，請關掉再試一次。" : "收據準備中…"}</p>}
           </div>
           <div className={styles.readerBar}>

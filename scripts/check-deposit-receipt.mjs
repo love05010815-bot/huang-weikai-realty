@@ -1,6 +1,6 @@
 /**
  * npm run check:deposit-receipt —— 定金收據的規則（src/lib/deposit-receipt.ts）。
- * 測試資料全是編的（身分證字號用公開的範例號 A123456789）。
+ * 測試資料全是編的。
  */
 import assert from "node:assert/strict";
 import {
@@ -10,7 +10,6 @@ import {
   consentIntro,
   emptyDraft,
   fileBase,
-  isTaiwanId,
   missing,
   newReceiptNo,
   parseAmount,
@@ -18,6 +17,9 @@ import {
   rocParts,
   rocStamp,
   rocText,
+  termsParas,
+  TERMS_MAX,
+  TERMS_MAX_LINES,
 } from "../src/lib/deposit-receipt.ts";
 
 let n = 0;
@@ -31,7 +33,6 @@ const full = () => ({
   ...emptyDraft(NOW),
   agentName: "王小明",
   tenantName: "陳大同",
-  tenantId: "A123456789",
   address: "臺中市梧棲區測試路 1 號",
   holdTo: "2026-12-31",
   amount: "10000",
@@ -75,11 +76,24 @@ t("金額大寫", () => {
   assert.equal(amountChinese(0), "");
 });
 
-t("身分證檢查碼", () => {
-  assert.equal(isTaiwanId("A123456789"), true);
-  assert.equal(isTaiwanId("a123456789"), true);
-  assert.equal(isTaiwanId("A123456788"), false);
-  assert.equal(isTaiwanId("A823456789"), false); // 居留證號格式不同，只提醒不擋
+t("新版 Word 不收身分證統一編號：草稿沒有那兩格、缺漏檢查不會要、聲明書的個資告知也不提", () => {
+  const d = emptyDraft(NOW);
+  assert.equal("tenantId" in d, false);
+  assert.equal("agentId" in d, false);
+  assert.ok(!missing(d).some((x) => x.includes("身分證")));
+  assert.ok(!CONSENT_ITEMS.map((x) => x.body).join("").includes("身分證"));
+});
+
+t("租約條件說明：可不填；一行一項、空行拿掉、超過行數併到最後一行、超過字數截掉", () => {
+  assert.deepEqual(termsParas(""), []);
+  assert.deepEqual(termsParas("  \n \n"), []);
+  assert.deepEqual(termsParas(" 月租 15000 \r\n\r\n含管理費\n"), ["月租 15000", "含管理費"]);
+  const many = Array.from({ length: TERMS_MAX_LINES + 3 }, (_, i) => `第${i + 1}項`).join("\n");
+  const out = termsParas(many);
+  assert.equal(out.length, TERMS_MAX_LINES);
+  assert.ok(out[TERMS_MAX_LINES - 1].includes(`第${TERMS_MAX_LINES + 3}項`));
+  assert.equal(Array.from(termsParas("字".repeat(TERMS_MAX + 50)).join("")).length, TERMS_MAX);
+  assert.deepEqual(missing({ ...full(), terms: "" }), []);
 });
 
 t("填齊了就沒有缺項；租賃時間可以整組不填", () => {
@@ -87,9 +101,9 @@ t("填齊了就沒有缺項；租賃時間可以整組不填", () => {
 });
 
 t("缺什麼講什麼", () => {
-  const d = { ...full(), tenantId: "", amount: "abc", pay: "" };
+  const d = { ...full(), tenantName: " ", amount: "abc", pay: "" };
   const m = missing(d);
-  assert.ok(m.includes("承租人身分證統一編號"));
+  assert.ok(m.includes("承租人姓名"));
   assert.ok(m.includes("定金金額"));
   assert.ok(m.includes("付款方式"));
   assert.equal(m.length, 3);
@@ -114,7 +128,7 @@ t("注意事項三條照 Word 原文、聲明書六點都在且引用收據編�
   assert.equal(CONSENT_ITEMS.length, 6);
   assert.ok(consentIntro("DR-1151228-1705").includes("DR-1151228-1705"));
   const all = CONSENT_ITEMS.map((x) => x.head + x.body).join("");
-  for (const must of ["電子簽章法第 5 條", "電子簽章法第 4 條", "親自", "紙本", "當場交付", "個人資料保護法"]) {
+  for (const must of ["電子簽章法第 5 條", "電子簽章法第 4 條", "親自", "紙本", "當場交付", "個人資料保護法", "租約條件說明"]) {
     assert.ok(all.includes(must), `聲明書少了：${must}`);
   }
 });

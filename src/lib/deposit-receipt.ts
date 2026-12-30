@@ -4,8 +4,11 @@
  * 來源是他桌面的「太平洋房屋梧棲店房屋租賃定金收據.docx」（一張 A4 上下兩聯：仲介方存查聯／承租人收執聯）。
  * 這裡沒有 DOM、沒有 Prisma，客戶端與 check 腳本都能 import。改完跑 `npm run check:deposit-receipt`。
  *
- * ⚠️ 承租人的姓名／身分證字號／電話／簽名**不存 localStorage、不進資料庫**，只活在那個分頁裡；
- *    只有仲介方（他自己）那三格會記在這台瀏覽器，省得每次重打。
+ * 2026-12-30 他換了一版 Word（原話「訂金收據內容修改，改這份」）：甲乙方的「身分證統一編號」欄拿掉、
+ * 注意事項左邊多一格「租約條件說明」。所以這裡不再收身分證字號（聲明書的個資告知也跟著拿掉那一項）。
+ *
+ * ⚠️ 承租人的姓名／電話／簽名／租約條件**不存 localStorage、不進資料庫**，只活在那個分頁裡；
+ *    只有仲介方（他自己）那兩格會記在這台瀏覽器，省得每次重打。
  */
 
 export type PayMethod = "" | "cash" | "transfer" | "check";
@@ -16,10 +19,8 @@ export type ReceiptDraft = {
   /** 以下日期一律存西元 YYYY-MM-DD，畫到紙上才轉民國 */
   issueDate: string;
   agentName: string;
-  agentId: string;
   agentPhone: string;
   tenantName: string;
-  tenantId: string;
   tenantPhone: string;
   address: string;
   holdFrom: string;
@@ -31,6 +32,8 @@ export type ReceiptDraft = {
   /** 轉帳＝帳號末五碼；支票＝票號；現金不用 */
   payRef: string;
   paidDate: string;
+  /** 租約條件說明（自由填寫、可以不填；Word 新版注意事項左邊那一格） */
+  terms: string;
 };
 
 export const STORE_NAME = "太平洋房屋 梧棲新市鎮旗艦店";
@@ -48,10 +51,8 @@ export function emptyDraft(now: Date): ReceiptDraft {
     no: newReceiptNo(now),
     issueDate: today,
     agentName: "",
-    agentId: "",
     agentPhone: "",
     tenantName: "",
-    tenantId: "",
     tenantPhone: "",
     address: "",
     holdFrom: today,
@@ -62,6 +63,7 @@ export function emptyDraft(now: Date): ReceiptDraft {
     pay: "",
     payRef: "",
     paidDate: today,
+    terms: "",
   };
 }
 
@@ -143,14 +145,18 @@ export function amountChinese(n: number): string {
   return out;
 }
 
-/** 本國身分證字號（英文 1 碼＋數字 9 碼）檢查碼。外籍的居留證號格式不同，所以畫面只提醒、不擋。 */
-export function isTaiwanId(raw: string): boolean {
-  const s = raw.trim().toUpperCase();
-  if (!/^[A-Z][12]\d{8}$/.test(s)) return false;
-  const code = "ABCDEFGHJKLMNPQRSTUVXYWZIO".indexOf(s[0]) + 10;
-  const nums = [Math.floor(code / 10), code % 10, ...s.slice(1).split("").map(Number)];
-  const w = [1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1];
-  return nums.reduce((sum, v, i) => sum + v * w[i], 0) % 10 === 0;
+/** 租約條件說明最多幾個字、幾行（那一格只有紙寬的四成，再多字會小到看不清楚）。 */
+export const TERMS_MAX = 200;
+export const TERMS_MAX_LINES = 8;
+
+/** 租約條件說明整理成要印的段落：去頭尾空白、空行拿掉、超過行數的併到最後一行。沒填回空陣列（紙上留白）。 */
+export function termsParas(raw: string): string[] {
+  const lines = Array.from(raw.replace(/\r\n?/g, "\n")).slice(0, TERMS_MAX).join("")
+    .split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (lines.length <= TERMS_MAX_LINES) return lines;
+  return [...lines.slice(0, TERMS_MAX_LINES - 1), lines.slice(TERMS_MAX_LINES - 1).join("　")];
 }
 
 export function payText(d: Pick<ReceiptDraft, "pay" | "payRef">): string {
@@ -162,14 +168,13 @@ export function payText(d: Pick<ReceiptDraft, "pay" | "payRef">): string {
 
 /**
  * 還缺什麼才可以拿給客戶簽。回傳「給人看的句子」；空陣列＝可以簽。
- * 租賃時間不強制（收定金當下租期常常還沒談定），沒填紙上就留白。
+ * 租賃時間、租約條件說明不強制（收定金當下常常還沒談定），沒填紙上就留白。
  */
 export function missing(d: ReceiptDraft): string[] {
   const out: string[] = [];
   if (!rocParts(d.issueDate)) out.push("立據日期");
   if (!d.agentName.trim()) out.push("仲介方姓名");
   if (!d.tenantName.trim()) out.push("承租人姓名");
-  if (!d.tenantId.trim()) out.push("承租人身分證統一編號");
   if (!d.address.trim()) out.push("出租房屋坐落地址");
   const hf = rocParts(d.holdFrom);
   const ht = rocParts(d.holdTo);
@@ -203,7 +208,8 @@ export const NOTICE_LINES = [
  * - 第 8 條：電子文件可併同保存簽署歷程、日期、時間。→ 圖上印編號與簽署時間。
  * - 螢幕手寫簽名是一般「電子簽章」，不是憑證機構發憑證的「數位簽章」，**沒有第 6 條「推定本人親簽」的效果**，
  *   所以第三點請承租人自己確認親簽，第五點當場交付一份。
- * - 個資法第 8 條：蒐集身分證字號、電話、簽名影像要告知目的、項目、期間、權利、不提供的影響。→ 第六點。
+ * - 個資法第 8 條：蒐集姓名、電話、簽名影像要告知目的、項目、期間、權利、不提供的影響。→ 第六點。
+ *   （2026-12-30 起收據不收身分證統一編號，告知的項目跟著拿掉；哪天又要收，這裡要加回去。）
  *
  * 🔴 這份是我依法條整理的草稿，不是律師審過的定稿；他說要先給公司／代書看過才正式用。改字只改這裡。
  */
@@ -224,7 +230,7 @@ export const CONSENT_ITEMS: { head: string; body: string }[] = [
   },
   {
     head: "三、親自簽署",
-    body: "本人確認簽名均由本人親自為之；簽署前已當場閱覽收據全部內容（含注意事項），金額、期限及其他記載均經本人確認無誤。",
+    body: "本人確認簽名均由本人親自為之；簽署前已當場閱覽收據全部內容（含租約條件說明及注意事項），金額、期限及其他記載均經本人確認無誤。",
   },
   {
     head: "四、得選擇紙本",
@@ -236,7 +242,7 @@ export const CONSENT_ITEMS: { head: string; body: string }[] = [
   },
   {
     head: "六、個人資料告知",
-    body: "仲介方為辦理房屋租賃仲介、定金收付及相關契約事務，蒐集本人之姓名、身分證統一編號、聯絡電話及簽名影像，於上開事務辦理期間及法令所定保存期限內，在辦理上開事務之必要範圍內利用。本人得依個人資料保護法第 3 條請求查詢、閱覽、製給複製本、補充或更正、停止蒐集處理利用或刪除；本人若不提供，仲介方將無法以電子方式辦理本收據，但仍得改以紙本辦理。",
+    body: "仲介方為辦理房屋租賃仲介、定金收付及相關契約事務，蒐集本人之姓名、聯絡電話及簽名影像，於上開事務辦理期間及法令所定保存期限內，在辦理上開事務之必要範圍內利用。本人得依個人資料保護法第 3 條請求查詢、閱覽、製給複製本、補充或更正、停止蒐集處理利用或刪除；本人若不提供，仲介方將無法以電子方式辦理本收據，但仍得改以紙本辦理。",
   },
 ];
 

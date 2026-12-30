@@ -18,6 +18,7 @@ import {
   parseAmount,
   rocParts,
   rocStamp,
+  termsParas,
   type ReceiptDraft,
 } from "@/lib/deposit-receipt";
 
@@ -190,16 +191,33 @@ function periodText(from: string, to: string): string {
 /* ============================ 收據（一聯一張） ============================ */
 
 const LABEL_W = 34;
-const ID_LABEL_W = 34;
-const ID_VAL_W = 44;
 const ROW = 10.5;
 const SIG_ROW = 19;
 const NOTICE_H = 21;
-const RECEIPT_H = 12 + 7 + ROW * 8 + NOTICE_H + SIG_ROW * 2 + 9; // 內容高
+const NOTICE_PT = 7.6;
+const TERMS_PT = 9;
+const TERMS_LINE = 4.3;
+const TERMS_TOP = 7; // 「租約條件說明：」那一行底下開始印內容
 export const RECEIPT_COPIES = ["仲介方存查聯", "承租人收執聯"] as const;
 
+/**
+ * 「租約條件說明｜注意事項」那一列怎麼分：注意事項三條不折行，量出最寬的那條當右格，剩下的給左格（約四成，同 Word）。
+ * 左格的字多就把這一列撐高，所以整張圖的高度要先量這個才知道。
+ */
+function termsLayout(ctx: Ctx, d: ReceiptDraft): { termsW: number; lines: string[]; h: number } {
+  font(ctx, NOTICE_PT);
+  const noticeW = Math.max(...NOTICE_LINES.map((t) => ctx.measureText(t).width)) + 4.4;
+  const termsW = Math.min(82, Math.max(64, W - noticeW));
+  font(ctx, TERMS_PT);
+  const lines = termsParas(d.terms).flatMap((p) => wrap(ctx, p, termsW - 4.4));
+  return { termsW, lines, h: Math.max(NOTICE_H, TERMS_TOP + lines.length * TERMS_LINE + 1.5) };
+}
+
 async function receiptCanvas(d: ReceiptDraft, signs: Signs, copy: string): Promise<HTMLCanvasElement> {
-  const { canvas, ctx } = newCanvas(RECEIPT_H + MARGIN * 2);
+  const probe = newCanvas(10);
+  const terms = termsLayout(probe.ctx, d);
+  probe.canvas.width = 0;
+  const { canvas, ctx } = newCanvas(12 + 7 + ROW * 8 + terms.h + SIG_ROW * 2 + 9 + MARGIN * 2);
   await header(ctx, copy);
   font(ctx, 17, true);
   spread(ctx, "定金收據", W / 2 - 19, 38, 5);
@@ -222,27 +240,15 @@ async function receiptCanvas(d: ReceiptDraft, signs: Signs, copy: string): Promi
     hline(ctx, 0, y, W);
   };
 
-  // 甲方／乙方（右邊帶身分證統一編號）
-  const nameW = W - LABEL_W - ID_LABEL_W - ID_VAL_W;
-  const party = (lab: string, name: string, id: string) => {
-    const cy = y + ROW / 2;
-    label(lab, 0, LABEL_W, cy);
-    value(name.trim(), LABEL_W, nameW, cy);
-    label("身分證統一編號", LABEL_W + nameW, ID_LABEL_W, cy);
-    value(id.trim().toUpperCase(), LABEL_W + nameW + ID_LABEL_W, ID_VAL_W, cy);
-    vline(ctx, LABEL_W + nameW, y, ROW);
-    vline(ctx, LABEL_W + nameW + ID_LABEL_W, y, ROW);
-    rowEnd(ROW);
-  };
-  party("仲介方（甲方）", d.agentName, d.agentId);
-  party("承租人（乙方）", d.tenantName, d.tenantId);
-
   const line = (lab: string, text: string) => {
     const cy = y + ROW / 2;
     label(lab, 0, LABEL_W, cy);
     value(text, LABEL_W, W - LABEL_W, cy);
     rowEnd(ROW);
   };
+  // 甲方／乙方（2026-12-30 新版 Word 拿掉了右邊的身分證統一編號欄）
+  line("仲介方（甲方）", d.agentName.trim());
+  line("承租人（乙方）", d.tenantName.trim());
   line("出租房屋坐落地址", d.address.trim());
   line("定金保留期限", periodText(d.holdFrom, d.holdTo));
 
@@ -286,13 +292,19 @@ async function receiptCanvas(d: ReceiptDraft, signs: Signs, copy: string): Promi
   }
   vline(ctx, LABEL_W, top, y - top);
 
-  // 注意事項
-  font(ctx, 9, true);
-  ctx.textAlign = "left";
-  ctx.fillText("注意事項：", 2.2, y + 4);
-  font(ctx, 8.6);
-  NOTICE_LINES.forEach((t, i) => ctx.fillText(t, 2.2, y + 8.6 + i * 4.4));
-  rowEnd(NOTICE_H);
+  // 租約條件說明（左）｜注意事項（右）
+  {
+    const nx = terms.termsW + 2.2;
+    font(ctx, 9, true);
+    ctx.textAlign = "left";
+    ctx.fillText("租約條件說明：", 2.2, y + 4);
+    ctx.fillText("注意事項：", nx, y + 4);
+    font(ctx, TERMS_PT);
+    terms.lines.forEach((t, i) => ctx.fillText(t, 2.2, y + TERMS_TOP + TERMS_LINE * (i + 0.5)));
+    NOTICE_LINES.forEach((t, i) => fitLeft(ctx, t, nx, y + 8.6 + i * 4.4, W - nx - 1.6, NOTICE_PT));
+    vline(ctx, terms.termsW, y, terms.h);
+    rowEnd(terms.h);
+  }
 
   // 簽章
   const sigW = 78;
@@ -386,7 +398,7 @@ async function consentCanvas(d: ReceiptDraft, signs: Signs): Promise<HTMLCanvasE
   await header(ctx, `收據編號 ${d.no}`);
   const { signTop } = consentLayout(ctx, d, true);
 
-  // 簽名框：左邊簽名、右邊姓名／身分證字號／簽署時間
+  // 簽名框：左邊簽名、右邊姓名／聯絡電話／簽署時間
   const H = 30;
   const sigW = 96;
   box(ctx, 0, signTop, W, H, 0.5);
@@ -400,7 +412,7 @@ async function consentCanvas(d: ReceiptDraft, signs: Signs): Promise<HTMLCanvasE
   }
   const rows: [string, string][] = [
     ["姓　　名", d.tenantName.trim()],
-    ["身分證統一編號", d.tenantId.trim().toUpperCase()],
+    ["聯絡電話", d.tenantPhone.trim()],
     ["簽署時間", signs.consentAt ? `中華民國 ${rocStamp(signs.consentAt)}` : ""],
   ];
   rows.forEach(([k, v], i) => {
