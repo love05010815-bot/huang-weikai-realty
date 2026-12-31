@@ -41,7 +41,7 @@ t("沒有共用授權碼這條路了：入口與底下的工具只認個人金�
   const hub = fs.readFileSync("src/lib/team-hub.ts", "utf8");
   assert.ok(hub.includes("resolveIntakeActor(key)"),"要用買方建檔同一套認人（停用的同事不算）");
   assert.equal(/codesMatch|tokenFor|generateCode/.test(hub), false, "共用授權碼的程式不該留著");
-  for (const f of ["src/app/team/page.tsx", "src/app/team/file/[slot]/route.ts", "src/app/rental-sheet/page.tsx", "src/app/pricing/page.tsx", "src/app/api/team/pricing/route.ts", "src/app/deposit-receipt/page.tsx", "src/app/poa/page.tsx", "src/app/compare/page.tsx", "src/app/leads/page.tsx", "src/lib/actions/team-leads.ts"]) {
+  for (const f of ["src/app/team/page.tsx", "src/app/team/file/[slot]/route.ts", "src/app/rental-sheet/page.tsx", "src/app/pricing/page.tsx", "src/app/api/team/pricing/route.ts", "src/app/deposit-receipt/page.tsx", "src/app/poa/page.tsx", "src/app/compare/page.tsx"]) {
     assert.ok(fs.readFileSync(f, "utf8").includes("currentTeamMember"), `${f} 沒有認人，離職的同事還開得了`);
   }
 });
@@ -69,6 +69,9 @@ t("工具清單：id 不重複、沒有後台網址、沒有電話或金鑰、�
   assert.ok(tools.length >= 3);
   // 2026-12-28 他說「自售屋主認領先不要放給同事用，我還沒確認好」—— 等他點頭才能拿掉這一行
   assert.equal(tools.some((x) => x.kind === "personal" && x.path === "/fsbo"), false, "自售屋主認領還不能放進同事入口");
+  // 2026-12-31 他說「移除開發追蹤工具」—— 同事版開發物件追蹤已拿掉，他沒說要之前不要放回來
+  assert.equal(tools.some((x) => x.id === "leads" || (x.kind === "open" && x.href === "/leads")), false, "開發物件追蹤已從同事入口移除");
+  assert.equal(fs.existsSync("src/app/leads/page.tsx"), false, "同事版 /leads 頁已移除");
   assert.equal(new Set(tools.map((x) => x.id)).size, tools.length);
   const hrefs = [...tools.flatMap((x) => (x.kind === "open" ? [x.href] : x.kind === "personal" ? [x.path] : [])), ...TEAM_PUBLIC_LINKS.map((l) => l.href)];
   for (const h of hrefs) {
