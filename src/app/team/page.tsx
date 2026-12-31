@@ -26,6 +26,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: TEAM_HUB_NAME,
   applicationName: TEAM_HUB_SHORT_NAME,
+  // 2026-12-31 他選的桌面圖示（紅底、有笑臉的工具箱）。沒指定的話會沿用他個人的凱心成家商標，同事桌面上不該出現那個。
+  icons: { icon: "/team-icon.png", apple: "/team-icon.png" },
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: TEAM_HUB_SHORT_NAME, statusBarStyle: "default" },
 };
