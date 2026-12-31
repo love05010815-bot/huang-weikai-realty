@@ -98,6 +98,30 @@ export type ContactInput = {
   nextFollowUpAt: string;
 };
 
+// ---------------------------------------------------------------- 這筆是誰的
+
+/**
+ * 2026-12-31 開給同事用（同事版 /leads）。他選的是「各看各的」：每位同事只看得到自己丟進來的，
+ * 他的同事看不到、他也看不到同事的。
+ *
+ * 歸屬存在 dev_lead.colleague_id：**NULL＝他本人**（既有資料全是 NULL，不用搬）、同事＝ match_colleague.id
+ * （跟 match_buyer.colleague_id 同一套；用 id 不用金鑰，因為金鑰重新產生會換）。
+ *
+ * 🔴 **每一個讀寫都要帶 scope，而且寫之前一定先確認那筆是這個人的**（assertOwnsLead）。
+ *    server action 可以被直接 POST，只靠「畫面上看不到別人的卡片」擋不住拿別人的 id 來改／刪。
+ */
+export type LeadScope = string | null;
+
+function scopeSql(scope: LeadScope): { sql: string; args: string[] } {
+  return scope ? { sql: "colleague_id = ?", args: [scope] } : { sql: "colleague_id IS NULL", args: [] };
+}
+
+async function assertOwnsLead(leadId: string, scope: LeadScope): Promise<void> {
+  const w = scopeSql(scope);
+  const rows = await db.$queryRawUnsafe<unknown[]>(`SELECT id FROM dev_lead WHERE id = ? AND ${w.sql} LIMIT 1`, leadId, ...w.args);
+  if (rows.length === 0) throw new Error("找不到這筆物件");
+}
+
 // ---------------------------------------------------------------- 建表
 
 let ensured = false;
@@ -151,6 +175,13 @@ export async function ensureDevLeadTables(): Promise<void> {
   const hasOwnerFound = await db.$queryRawUnsafe<unknown[]>(`SHOW COLUMNS FROM dev_lead LIKE 'owner_found'`);
   if (hasOwnerFound.length === 0) {
     await db.$executeRawUnsafe(`ALTER TABLE dev_lead ADD COLUMN owner_found TINYINT(1) NOT NULL DEFAULT 0 AFTER owner_phone`);
+  }
+
+  // 2026-12-31 補的：這筆是誰的（NULL＝他本人）。加欄位、不動既有資料。
+  const hasColleague = await db.$queryRawUnsafe<unknown[]>(`SHOW COLUMNS FROM dev_lead LIKE 'colleague_id'`);
+  if (hasColleague.length === 0) {
+    await db.$executeRawUnsafe(`ALTER TABLE dev_lead ADD COLUMN colleague_id VARCHAR(36) NULL AFTER id`);
+    await db.$executeRawUnsafe(`ALTER TABLE dev_lead ADD INDEX idx_dev_lead_colleague (colleague_id)`);
   }
 
   /*
@@ -240,16 +271,21 @@ function toContactRecord(r: ContactRow): ContactRecord {
  * function 找「每筆物件最新一筆紀錄」的規模 —— 兩個 SELECT 全撈起來，
  * 在 JS 裡 group 一次，是這個規模下最不容易出錯的做法。
  */
-export async function listLeadsWithContacts(): Promise<LeadWithContacts[]> {
+export async function listLeadsWithContacts(scope: LeadScope): Promise<LeadWithContacts[]> {
   await ensureDevLeadTables();
+  const w = scopeSql(scope);
 
   const leadRows = await db.$queryRawUnsafe<LeadRow[]>(
     `SELECT id, address, area, owner_found, source, source_url, owner_name, owner_phone, note, created_at, updated_at
-       FROM dev_lead ORDER BY created_at DESC`,
+       FROM dev_lead WHERE ${w.sql} ORDER BY created_at DESC`,
+    ...w.args,
   );
   const contactRows = await db.$queryRawUnsafe<ContactRow[]>(
-    `SELECT id, lead_id, contacted_at, contacted_time, method, feedback, result_status, next_follow_up_at, created_at
-       FROM dev_lead_contact ORDER BY contacted_at DESC, created_at DESC`,
+    `SELECT c.id, c.lead_id, c.contacted_at, c.contacted_time, c.method, c.feedback, c.result_status, c.next_follow_up_at, c.created_at
+       FROM dev_lead_contact c JOIN dev_lead l ON l.id = c.lead_id
+      WHERE ${w.sql.replace("colleague_id", "l.colleague_id")}
+      ORDER BY c.contacted_at DESC, c.created_at DESC`,
+    ...w.args,
   );
 
   const byLead = new Map<string, ContactRecord[]>();
@@ -348,13 +384,14 @@ export function validateContactInput(
 
 // ---------------------------------------------------------------- 寫
 
-export async function createLead(input: LeadInput): Promise<string> {
+export async function createLead(input: LeadInput, scope: LeadScope): Promise<string> {
   await ensureDevLeadTables();
   const id = randomUUID();
   await db.$executeRawUnsafe(
-    `INSERT INTO dev_lead (id, address, area, owner_found, source, source_url, owner_name, owner_phone, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO dev_lead (id, colleague_id, address, area, owner_found, source, source_url, owner_name, owner_phone, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
+    scope,
     input.address,
     input.area || null,
     input.ownerFound ? 1 : 0,
@@ -367,8 +404,9 @@ export async function createLead(input: LeadInput): Promise<string> {
   return id;
 }
 
-export async function updateLead(id: string, input: LeadInput): Promise<void> {
+export async function updateLead(id: string, input: LeadInput, scope: LeadScope): Promise<void> {
   await ensureDevLeadTables();
+  await assertOwnsLead(id, scope);
   await db.$executeRawUnsafe(
     `UPDATE dev_lead SET address = ?, area = ?, owner_found = ?, source = ?, source_url = ?, owner_name = ?, owner_phone = ?, note = ?
       WHERE id = ?`,
@@ -385,8 +423,9 @@ export async function updateLead(id: string, input: LeadInput): Promise<void> {
 }
 
 /** 卡片上一鍵切「找到屋主了／還沒找到」，不用開編輯表單 */
-export async function setLeadOwnerFound(id: string, found: boolean): Promise<void> {
+export async function setLeadOwnerFound(id: string, found: boolean, scope: LeadScope): Promise<void> {
   await ensureDevLeadTables();
+  await assertOwnsLead(id, scope);
   await db.$executeRawUnsafe(`UPDATE dev_lead SET owner_found = ? WHERE id = ?`, found ? 1 : 0, id);
 }
 
@@ -394,14 +433,16 @@ export async function setLeadOwnerFound(id: string, found: boolean): Promise<voi
  * 沒有外鍵約束（這個專案的表一律不用 FK），手動兩步刪。
  * 先刪紀錄再刪物件，順序反過來的話，物件刪掉後紀錄會變成孤兒撈不到、也刪不掉。
  */
-export async function deleteLead(id: string): Promise<void> {
+export async function deleteLead(id: string, scope: LeadScope): Promise<void> {
   await ensureDevLeadTables();
+  await assertOwnsLead(id, scope);
   await db.$executeRawUnsafe(`DELETE FROM dev_lead_contact WHERE lead_id = ?`, id);
   await db.$executeRawUnsafe(`DELETE FROM dev_lead WHERE id = ?`, id);
 }
 
-export async function addContact(input: ContactInput & { resultStatus: LeadStatus }): Promise<string> {
+export async function addContact(input: ContactInput & { resultStatus: LeadStatus }, scope: LeadScope): Promise<string> {
   await ensureDevLeadTables();
+  await assertOwnsLead(input.leadId, scope);
   const id = randomUUID();
   await db.$executeRawUnsafe(
     `INSERT INTO dev_lead_contact (id, lead_id, contacted_at, contacted_time, method, feedback, result_status, next_follow_up_at)
@@ -418,7 +459,10 @@ export async function addContact(input: ContactInput & { resultStatus: LeadStatu
   return id;
 }
 
-export async function deleteContact(id: string): Promise<void> {
+export async function deleteContact(id: string, scope: LeadScope): Promise<void> {
   await ensureDevLeadTables();
+  const rows = await db.$queryRawUnsafe<{ lead_id: string }[]>(`SELECT lead_id FROM dev_lead_contact WHERE id = ? LIMIT 1`, id);
+  if (rows.length === 0) return;
+  await assertOwnsLead(rows[0].lead_id, scope);
   await db.$executeRawUnsafe(`DELETE FROM dev_lead_contact WHERE id = ?`, id);
 }

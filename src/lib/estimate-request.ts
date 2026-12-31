@@ -171,7 +171,7 @@ export async function createEstimateRequest(
       ownerName: contact.name,
       ownerPhone: contact.phone,
       note: leadNote(summary),
-    });
+    }, null); // null＝他本人的開發追蹤（官網來的諮詢都歸他）
     await db.$executeRawUnsafe(`UPDATE estimate_request SET lead_id = ? WHERE id = ?`, leadId, id);
   } catch (e) {
     console.error(`[estimate-request] ${code} 放進開發追蹤失敗:`, e);

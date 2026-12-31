@@ -188,11 +188,30 @@ function emptyContactDraft(today: string): ContactDraft {
   return { contactedAt: today, contactedTime: "", method: CONTACT_METHODS[0], feedback: "", resultStatus: "contacted", nextFollowUpAt: "" };
 }
 
+/** 五個存檔動作。後台用預設的（actions/dev-leads.ts，認 Google 登入）；同事版 /leads 從頁面傳進來（actions/team-leads.ts，認個人入口）。 */
+export type LeadActions = {
+  save: typeof saveLeadAction;
+  setOwnerFound: typeof setOwnerFoundAction;
+  remove: typeof deleteLeadAction;
+  addContact: typeof addContactAction;
+  removeContact: typeof deleteContactAction;
+};
+
+const ADMIN_ACTIONS: LeadActions = {
+  save: saveLeadAction,
+  setOwnerFound: setOwnerFoundAction,
+  remove: deleteLeadAction,
+  addContact: addContactAction,
+  removeContact: deleteContactAction,
+};
+
 export default function LeadsManager({
   leads,
   today,
   dueSoonBy,
+  actions = ADMIN_ACTIONS,
 }: {
+  actions?: LeadActions;
   leads: AdminLead[];
   /** 台北時間今天，YYYY-MM-DD */
   today: string;
@@ -331,7 +350,7 @@ export default function LeadsManager({
     }
     setBusy(true);
     setMsg(null);
-    const r = await saveLeadAction(null, {
+    const r = await actions.save(null, {
       address: p.address,
       area: quickAreaValue,
       ownerFound: false,
@@ -368,7 +387,7 @@ export default function LeadsManager({
     if (!editingId) return;
     setBusy(true);
     setMsg(null);
-    const r = await saveLeadAction(editingId, draft);
+    const r = await actions.save(editingId, draft);
     setBusy(false);
     if (!r.ok) {
       setMsg({ kind: "err", text: r.error ?? "存檔失敗" });
@@ -385,7 +404,7 @@ export default function LeadsManager({
       return;
     }
     setBusy(true);
-    const r = await deleteLeadAction(id);
+    const r = await actions.remove(id);
     setBusy(false);
     setConfirmDeleteLead(null);
     if (!r.ok) {
@@ -409,7 +428,7 @@ export default function LeadsManager({
   async function submitContact(leadId: string) {
     setBusy(true);
     setMsg(null);
-    const r = await addContactAction({ leadId, ...contactDraft });
+    const r = await actions.addContact({ leadId, ...contactDraft });
     setBusy(false);
     if (!r.ok) {
       setMsg({ kind: "err", text: r.error ?? "新增失敗" });
@@ -428,7 +447,7 @@ export default function LeadsManager({
   async function quickContact(lead: AdminLead, resultStatus: LeadStatus, okText: string) {
     setBusy(true);
     setMsg(null);
-    const r = await addContactAction({
+    const r = await actions.addContact({
       leadId: lead.id,
       contactedAt: today,
       contactedTime: "",
@@ -449,7 +468,7 @@ export default function LeadsManager({
   async function toggleOwnerFound(lead: AdminLead) {
     setBusy(true);
     setMsg(null);
-    const r = await setOwnerFoundAction(lead.id, !lead.ownerFound);
+    const r = await actions.setOwnerFound(lead.id, !lead.ownerFound);
     setBusy(false);
     if (!r.ok) {
       setMsg({ kind: "err", text: r.error ?? "更新失敗" });
@@ -465,7 +484,7 @@ export default function LeadsManager({
       return;
     }
     setBusy(true);
-    const r = await deleteContactAction(id);
+    const r = await actions.removeContact(id);
     setBusy(false);
     setConfirmDeleteContact(null);
     if (!r.ok) {

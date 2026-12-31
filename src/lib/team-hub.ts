@@ -19,13 +19,20 @@ import { TEAM_COOKIE, TEAM_COOKIE_MAX_AGE, looksLikeKey, parseFiles, type HubFil
 const K_FILES = "team_hub_files";
 
 /** 入口認出來的人。key 只在伺服器與他自己的瀏覽器之間走。 */
-export type TeamMember = { key: string; name: string; owner: boolean };
+export type TeamMember = {
+  key: string;
+  name: string;
+  owner: boolean;
+  /** 同事在 match_colleague 的 id；他本人是 null。存資料要記「這筆是誰的」時用這個，不要用金鑰（金鑰會換）。 */
+  colleagueId: string | null;
+};
 
 async function memberOf(key: unknown): Promise<TeamMember | null> {
   if (!looksLikeKey(key)) return null;
   const actor = await resolveIntakeActor(key);
   if (!actor) return null;
-  return actor.kind === "owner" ? { key, name: OWNER.alias, owner: true } : { key, name: actor.colleague.name, owner: false };
+  return actor.kind === "owner" ? { key, name: OWNER.alias, owner: true, colleagueId: null }
+    : { key, name: actor.colleague.name, owner: false, colleagueId: actor.colleague.id };
 }
 
 /** 這個瀏覽器是誰（沒進來過、金鑰被停用 → null） */

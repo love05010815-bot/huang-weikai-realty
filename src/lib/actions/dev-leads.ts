@@ -5,6 +5,8 @@
  * 每一個都先擋權限再做事 —— server action 可以被直接 POST，
  * 「畫面上沒有按鈕」不等於「外面的人叫不到」。
  *
+ * 這裡是他本人的後台：scope 一律 null（＝他自己的物件）。同事版在 actions/team-leads.ts。
+ *
  * 這是純內部工具，沒有對外頁面吃這份資料，所以只 revalidate 後台自己這頁。
  */
 import { revalidatePath } from "next/cache";
@@ -40,9 +42,9 @@ export async function saveLeadAction(id: string | null, input: LeadInput): Promi
 
   try {
     if (id) {
-      await updateLead(id, checked.value);
+      await updateLead(id, checked.value, null);
     } else {
-      const newId = await createLead(checked.value);
+      const newId = await createLead(checked.value, null);
       revalidateAll();
       return { ok: true, id: newId };
     }
@@ -58,7 +60,7 @@ export async function setOwnerFoundAction(id: string, found: boolean): Promise<R
   if (!(await isCurrentUserAdmin())) return { ok: false, error: "權限不足" };
   if (!id?.trim()) return { ok: false, error: "缺少物件 id" };
   try {
-    await setLeadOwnerFound(id.trim(), Boolean(found));
+    await setLeadOwnerFound(id.trim(), Boolean(found), null);
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }
@@ -69,7 +71,7 @@ export async function setOwnerFoundAction(id: string, found: boolean): Promise<R
 export async function deleteLeadAction(id: string): Promise<Result> {
   if (!(await isCurrentUserAdmin())) return { ok: false, error: "權限不足" };
   try {
-    await deleteLead(id);
+    await deleteLead(id, null);
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }
@@ -84,7 +86,7 @@ export async function addContactAction(input: ContactInput): Promise<Result> {
   if (!checked.ok) return { ok: false, error: checked.error };
 
   try {
-    await addContact(checked.value);
+    await addContact(checked.value, null);
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }
@@ -95,7 +97,7 @@ export async function addContactAction(input: ContactInput): Promise<Result> {
 export async function deleteContactAction(id: string): Promise<Result> {
   if (!(await isCurrentUserAdmin())) return { ok: false, error: "權限不足" };
   try {
-    await deleteContact(id);
+    await deleteContact(id, null);
   } catch (e) {
     return { ok: false, error: describeError(e) };
   }
